@@ -7,80 +7,240 @@
     <!-- Custom gradient background -->
     <div class="trade-bg fixed inset-0 -z-10"></div>
     
-    <!-- Header -->
-    <div class="sticky top-0 z-40 backdrop-blur-md bg-white/80 border-b border-gray-200">
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div class="flex items-center justify-between h-16">
-                <h1 class="text-2xl font-bold text-gray-900">Trade</h1>
-                <div class="flex items-center gap-2">
+    <!-- Header with Market Status -->
+    <div class="sticky top-0 z-40 backdrop-blur-md bg-white/90 border-b border-gray-200 shadow-sm">
+        <div class="max-w-[1920px] mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex items-center justify-between h-14">
+                <div class="flex items-center gap-4">
+                    <h1 class="text-xl font-bold text-gray-900">Live Trading</h1>
+                    <div class="hidden sm:flex items-center gap-2 px-3 py-1 bg-blue-50 rounded-full">
+                        <svg class="w-4 h-4 text-blue-600" fill="currentColor" viewBox="0 0 20 20">
+                            <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm1-12a1 1 0 10-2 0v4a1 1 0 00.293.707l2.828 2.829a1 1 0 101.415-1.415L11 9.586V6z" clip-rule="evenodd"/>
+                        </svg>
+                        <span class="text-xs font-medium text-blue-900">Market Open</span>
+                    </div>
+                </div>
+                <div class="flex items-center gap-3">
                     <div class="status-indicator" id="ws-status">
                         <div class="status-dot"></div>
-                        <span class="status-text text-sm font-medium">Connecting...</span>
+                        <span class="status-text text-xs font-medium">Connecting...</span>
                     </div>
+                    <a href="/bot" class="hidden sm:flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-100 rounded-lg transition-colors">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/>
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
+                        </svg>
+                        Bot Settings
+                    </a>
                 </div>
             </div>
         </div>
     </div>
 
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 lg:py-6">
-        <!-- Asset Selection Card -->
-        <div class="bg-white/90 backdrop-blur-sm rounded-2xl shadow-lg p-4 mb-4 border border-gray-100">
-            <div class="flex items-center justify-between mb-2">
-                <div>
-                    <p class="text-xs text-gray-500">Asset</p>
-                    <h3 class="text-lg font-bold text-gray-900" id="asset-name">Volatility 100 Index</h3>
+    <div class="max-w-[1920px] mx-auto px-4 sm:px-6 lg:px-8 py-4 lg:py-6">
+        <!-- Main Trading Grid -->
+        <div class="grid grid-cols-1 xl:grid-cols-3 gap-4 lg:gap-6">
+            
+            <!-- Left Panel: Chart & Market Data -->
+            <div class="xl:col-span-2 space-y-4">
+                
+                <!-- Asset Ticker Bar -->
+                <div class="bg-gradient-to-br from-white to-gray-50 backdrop-blur-sm rounded-2xl shadow-lg border border-gray-200 overflow-hidden">
+                    <div class="p-4 sm:p-5">
+                        <div class="flex items-center justify-between mb-3">
+                            <div class="flex items-center gap-3">
+                                <button type="button" id="asset-selector-btn" class="flex items-center gap-2 px-4 py-2 bg-white hover:bg-gray-50 border border-gray-300 rounded-xl transition-all shadow-sm hover:shadow group">
+                                    <div class="w-8 h-8 rounded-full bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center">
+                                        <span class="text-white text-xs font-bold">V1</span>
+                                    </div>
+                                    <div class="text-left">
+                                        <h3 class="text-sm font-bold text-gray-900" id="asset-name">Volatility 100 Index</h3>
+                                        <p class="text-xs text-gray-500">R_100</p>
+                                    </div>
+                                    <svg class="w-4 h-4 text-gray-400 group-hover:text-gray-600 transition-colors" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/>
+                                    </svg>
+                                </button>
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <span class="hidden sm:inline-block text-xs text-gray-500 font-medium">Last Update:</span>
+                                <span class="text-xs text-gray-700 font-semibold" id="last-update-time">--:--:--</span>
+                            </div>
+                        </div>
+                        
+                        <!-- Price Display -->
+                        <div class="flex items-end justify-between">
+                            <div class="flex items-baseline gap-3">
+                                <span class="text-4xl sm:text-5xl font-bold text-gray-900 tabular-nums tracking-tight" id="asset-price">--</span>
+                                <div class="flex flex-col gap-1 pb-1">
+                                    <div class="price-change-badge" id="asset-change-badge">
+                                        <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 10l7-7m0 0l7 7m-7-7v18"/>
+                                        </svg>
+                                        <span id="asset-change">--</span>
+                                    </div>
+                                    <div class="text-xs text-gray-500 font-medium">24h Change</div>
+                                </div>
+                            </div>
+                            <div class="hidden lg:flex items-center gap-4">
+                                <div class="text-right">
+                                    <p class="text-xs text-gray-500 font-medium">High</p>
+                                    <p class="text-sm font-bold text-green-600 tabular-nums" id="price-high">--</p>
+                                </div>
+                                <div class="text-right">
+                                    <p class="text-xs text-gray-500 font-medium">Low</p>
+                                    <p class="text-sm font-bold text-red-600 tabular-nums" id="price-low">--</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
                 </div>
-                <button type="button" id="asset-selector-btn" class="p-2 hover:bg-gray-100 rounded-lg transition-colors">
-                    <svg class="w-5 h-5 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/>
-                    </svg>
-                </button>
-            </div>
-            <div class="flex items-end justify-between">
-                <div>
-                    <p class="text-3xl font-bold text-gray-900" id="asset-price">--</p>
-                </div>
-                <div class="text-right">
-                    <p class="text-sm font-semibold" id="asset-change">--</p>
-                </div>
-            </div>
-        </div>
 
-        <!-- Chart Card -->
-        <div class="bg-white/90 backdrop-blur-sm rounded-2xl shadow-lg p-4 mb-4 border border-gray-100">
-            <div id="chart-container" class="h-64 sm:h-80 lg:h-96"></div>
-        </div>
+                <!-- Enhanced Chart Card -->
+                <div class="bg-gradient-to-br from-white to-gray-50 backdrop-blur-sm rounded-2xl shadow-lg border border-gray-200 overflow-hidden">
+                    <div class="border-b border-gray-200 bg-white/80 px-4 py-3">
+                        <div class="flex items-center justify-between">
+                            <div class="flex items-center gap-2">
+                                <svg class="w-5 h-5 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 12l3-3 3 3 4-4M8 21l4-4 4 4M3 4h18M4 4h16v12a1 1 0 01-1 1H5a1 1 0 01-1-1V4z"/>
+                                </svg>
+                                <h3 class="text-sm font-bold text-gray-900">Live Price Chart</h3>
+                                <span class="px-2 py-0.5 bg-green-100 text-green-700 text-xs font-semibold rounded-full animate-pulse">LIVE</span>
+                            </div>
+                            <div class="hidden sm:flex items-center gap-2">
+                                <button class="chart-timeframe-btn active" data-timeframe="1m">1m</button>
+                                <button class="chart-timeframe-btn" data-timeframe="5m">5m</button>
+                                <button class="chart-timeframe-btn" data-timeframe="15m">15m</button>
+                                <button class="chart-timeframe-btn" data-timeframe="1h">1h</button>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="p-4">
+                        <div id="chart-container" class="h-72 sm:h-96 lg:h-[500px]"></div>
+                    </div>
+                </div>
 
-        <!-- Trade Parameters -->
-        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-4">
-            <!-- Contract Settings -->
-            <div class="bg-white/90 backdrop-blur-sm rounded-2xl shadow-lg p-4 border border-gray-100">
-                <h3 class="text-sm font-bold text-gray-700 mb-3 flex items-center">
-                    <svg class="w-4 h-4 mr-2 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
-                    </svg>
-                    Contract Settings
-                </h3>
-                <div class="space-y-3">
-                    <div class="grid grid-cols-2 gap-3">
+                <!-- Bot Status Quick View (Collapsible) -->
+                <div class="bg-gradient-to-br from-white to-gray-50 backdrop-blur-sm rounded-2xl shadow-lg border border-gray-200 overflow-hidden" id="bot-quick-status">
+                    <button type="button" class="w-full px-4 py-3 flex items-center justify-between hover:bg-gray-50/50 transition-colors" id="toggle-bot-status">
+                        <div class="flex items-center gap-3">
+                            <div class="w-10 h-10 rounded-full bg-gradient-to-br from-purple-500 to-blue-600 flex items-center justify-center">
+                                <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/>
+                                </svg>
+                            </div>
+                            <div class="text-left">
+                                <div class="flex items-center gap-2">
+                                    <span class="w-2 h-2 rounded-full" id="bot-status-dot-quick"></span>
+                                    <h3 class="text-sm font-bold text-gray-900">Trading Bot</h3>
+                                </div>
+                                <p class="text-xs text-gray-600" id="bot-status-text-quick">Loading...</p>
+                            </div>
+                        </div>
+                        <svg class="w-5 h-5 text-gray-400 transition-transform" id="bot-status-chevron" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/>
+                        </svg>
+                    </button>
+                    <div class="hidden border-t border-gray-200 p-4 bg-white/50" id="bot-status-expanded">
+                        <div class="grid grid-cols-3 gap-3 mb-3">
+                            <div class="text-center p-3 bg-gradient-to-br from-blue-50 to-blue-100 rounded-lg">
+                                <p class="text-xs text-blue-600 font-medium">Systems</p>
+                                <p class="text-xl font-bold text-blue-900 tabular-nums" id="bot-systems-count-quick">0</p>
+                            </div>
+                            <div class="text-center p-3 bg-gradient-to-br from-green-50 to-green-100 rounded-lg">
+                                <p class="text-xs text-green-600 font-medium">Trades</p>
+                                <p class="text-xl font-bold text-green-900 tabular-nums" id="bot-trades-count-quick">0</p>
+                            </div>
+                            <div class="text-center p-3 bg-gradient-to-br from-purple-50 to-purple-100 rounded-lg">
+                                <p class="text-xs text-purple-600 font-medium">P/L</p>
+                                <p class="text-xl font-bold text-purple-900 tabular-nums" id="bot-pl-quick">$0</p>
+                            </div>
+                        </div>
+                        <a href="/bot" class="block text-center px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold rounded-lg transition-colors">
+                            View Full Bot Dashboard
+                        </a>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Right Panel: Trading Controls -->
+            <div class="xl:col-span-1 space-y-4">
+                
+                <!-- Trade Type Selector -->
+                <div class="bg-gradient-to-br from-white to-gray-50 backdrop-blur-sm rounded-2xl shadow-lg border border-gray-200 overflow-hidden">
+                    <div class="border-b border-gray-200 bg-white/80 px-4 py-3">
+                        <h3 class="text-sm font-bold text-gray-900 flex items-center gap-2">
+                            <svg class="w-4 h-4 text-purple-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16V4m0 0L3 8m4-4l4 4m6 0v12m0 0l4-4m-4 4l-4-4"/>
+                            </svg>
+                            Trade Direction
+                        </h3>
+                    </div>
+                    <div class="p-4">
+                        <div class="grid grid-cols-3 gap-2 mb-3">
+                            <button type="button" class="direction-btn" data-direction="CALL">
+                                <svg class="w-6 h-6 mb-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 10l7-7m0 0l7 7m-7-7v18"/>
+                                </svg>
+                                <span class="font-bold">Rise</span>
+                            </button>
+                            <button type="button" class="direction-btn" data-direction="PUT">
+                                <svg class="w-6 h-6 mb-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 14l-7 7m0 0l-7-7m7 7V3"/>
+                                </svg>
+                                <span class="font-bold">Fall</span>
+                            </button>
+                            <button type="button" class="direction-btn active" data-direction="AUTO">
+                                <svg class="w-6 h-6 mb-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M13 10V3L4 14h7v7l9-11h-7z"/>
+                                </svg>
+                                <span class="font-bold">Auto</span>
+                            </button>
+                        </div>
+                        <div class="p-3 bg-gradient-to-r from-purple-50 to-pink-50 border border-purple-200 rounded-lg">
+                            <p class="text-xs text-purple-800 leading-relaxed">
+                                <strong class="font-semibold">Auto Mode:</strong> Bot analyzes market conditions and executes trades based on your configured strategy.
+                            </p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Contract Configuration -->
+                <!-- Contract Configuration -->
+                <div class="bg-gradient-to-br from-white to-gray-50 backdrop-blur-sm rounded-2xl shadow-lg border border-gray-200 overflow-hidden">
+                    <div class="border-b border-gray-200 bg-white/80 px-4 py-3">
+                        <h3 class="text-sm font-bold text-gray-900 flex items-center gap-2">
+                            <svg class="w-4 h-4 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+                            </svg>
+                            Contract Settings
+                        </h3>
+                    </div>
+                    <div class="p-4 space-y-4">
+                        <!-- Contract Type -->
                         <div>
-                            <label class="text-xs text-gray-500 mb-1 block">Contract Type</label>
-                            <select id="contract-type" class="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg text-sm font-medium focus:outline-none focus:ring-2 focus:ring-blue-500">
-                                <option value="CALL">Rise (CALL)</option>
-                                <option value="PUT">Fall (PUT)</option>
-                                <option value="DIGITDIFF">Differs</option>
-                                <option value="DIGITMATCH">Matches</option>
-                                <option value="DIGITEVEN">Even/Odd</option>
-                                <option value="DIGITOVER">Over/Under</option>
-                                <option value="MULTUP">Multiplier Up</option>
-                                <option value="MULTDOWN">Multiplier Down</option>
+                            <label class="text-xs text-gray-600 font-semibold mb-2 block uppercase tracking-wide">Contract Type</label>
+                            <select id="contract-type" class="w-full px-4 py-3 bg-white border-2 border-gray-200 rounded-xl text-sm font-semibold text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all shadow-sm hover:border-gray-300">
+                                <option value="CALL">📈 Rise (CALL)</option>
+                                <option value="PUT">📉 Fall (PUT)</option>
+                                <option value="DIGITDIFF">🔢 Differs</option>
+                                <option value="DIGITMATCH">🎯 Matches</option>
+                                <option value="DIGITEVEN">⚖️ Even/Odd</option>
+                                <option value="DIGITOVER">📊 Over/Under</option>
+                                <option value="MULTUP">⚡ Multiplier Up</option>
+                                <option value="MULTDOWN">⚡ Multiplier Down</option>
                             </select>
                         </div>
-                        <div>
-                            <label class="text-xs text-gray-500 mb-1 block">Duration</label>
-                            <div class="flex gap-2">
-                                <input type="number" id="duration-value" value="5" min="1" max="60" class="w-16 px-2 py-2 bg-gray-50 border border-gray-200 rounded-lg text-sm font-medium text-center focus:outline-none focus:ring-2 focus:ring-blue-500">
-                                <select id="duration-unit" class="flex-1 px-2 py-2 bg-gray-50 border border-gray-200 rounded-lg text-sm font-medium focus:outline-none focus:ring-2 focus:ring-blue-500">
+
+                        <!-- Duration Settings -->
+                        <div class="grid grid-cols-2 gap-3">
+                            <div>
+                                <label class="text-xs text-gray-600 font-semibold mb-2 block uppercase tracking-wide">Duration</label>
+                                <input type="number" id="duration-value" value="5" min="1" max="60" class="w-full px-4 py-3 bg-white border-2 border-gray-200 rounded-xl text-sm font-bold text-gray-900 text-center focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all shadow-sm hover:border-gray-300">
+                            </div>
+                            <div>
+                                <label class="text-xs text-gray-600 font-semibold mb-2 block uppercase tracking-wide">Unit</label>
+                                <select id="duration-unit" class="w-full px-4 py-3 bg-white border-2 border-gray-200 rounded-xl text-sm font-semibold text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all shadow-sm hover:border-gray-300">
                                     <option value="t">Ticks</option>
                                     <option value="s">Seconds</option>
                                     <option value="m">Minutes</option>
@@ -88,167 +248,167 @@
                                 </select>
                             </div>
                         </div>
-                    </div>
-                    <div class="grid grid-cols-2 gap-3">
+
+                        <!-- Stake Amount -->
                         <div>
-                            <label class="text-xs text-gray-500 mb-1 block">Stake ($)</label>
-                            <input type="number" id="stake-amount" value="10" min="1" step="0.01" class="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg text-sm font-medium focus:outline-none focus:ring-2 focus:ring-blue-500">
-                        </div>
-                        <div>
-                            <label class="text-xs text-gray-500 mb-1 block">Potential Payout</label>
-                            <div class="px-3 py-2 bg-gradient-to-r from-green-50 to-emerald-50 border border-green-200 rounded-lg text-sm font-bold text-green-700" id="payout-display">
-                                <span id="payout-value">--</span>
+                            <label class="text-xs text-gray-600 font-semibold mb-2 block uppercase tracking-wide">Stake Amount ($)</label>
+                            <div class="relative">
+                                <span class="absolute left-4 top-1/2 -translate-y-1/2 text-gray-500 font-bold text-lg">$</span>
+                                <input type="number" id="stake-amount" value="10" min="1" step="0.01" class="w-full pl-10 pr-4 py-3 bg-white border-2 border-gray-200 rounded-xl text-sm font-bold text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all shadow-sm hover:border-gray-300">
+                            </div>
+                            <div class="flex items-center gap-2 mt-2">
+                                <button type="button" class="stake-quick-btn" data-amount="10">$10</button>
+                                <button type="button" class="stake-quick-btn" data-amount="25">$25</button>
+                                <button type="button" class="stake-quick-btn" data-amount="50">$50</button>
+                                <button type="button" class="stake-quick-btn" data-amount="100">$100</button>
                             </div>
                         </div>
                     </div>
-                    
-                    <!-- Proposal Info -->
-                    <div id="proposal-info" class="hidden mt-3 p-3 bg-gradient-to-r from-blue-50 to-indigo-50 border border-blue-200 rounded-lg space-y-2">
-                        <div class="flex items-center justify-between text-xs">
-                            <span class="text-gray-600">Ask Price:</span>
-                            <span class="font-bold text-gray-900" id="ask-price">--</span>
-                        </div>
-                        <div class="flex items-center justify-between text-xs">
-                            <span class="text-gray-600">Current Spot:</span>
-                            <span class="font-medium text-gray-700" id="spot-price">--</span>
-                        </div>
-                        <div class="flex items-center justify-between text-xs">
-                            <span class="text-gray-600">Profit:</span>
-                            <span class="font-bold text-green-600" id="profit-value">--</span>
-                        </div>
-                        <div class="mt-2 pt-2 border-t border-blue-300">
-                            <div class="flex items-center text-xs text-blue-700">
-                                <svg class="w-4 h-4 mr-1 animate-pulse" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/>
-                                </svg>
-                                Live quote updating in real-time
-                            </div>
-                        </div>
-                    </div>
-                    
-                    <!-- Get Quote Button -->
-                    <button type="button" id="get-quote-btn" class="w-full mt-3 px-4 py-2.5 bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-bold rounded-lg hover:from-blue-700 hover:to-indigo-700 transition-all shadow-md hover:shadow-lg">
-                        <span class="flex items-center justify-center">
-                            <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                </div>
+
+                <!-- Live Quote & Execution -->
+                <div class="bg-gradient-to-br from-white to-gray-50 backdrop-blur-sm rounded-2xl shadow-lg border border-gray-200 overflow-hidden">
+                    <div class="border-b border-gray-200 bg-white/80 px-4 py-3">
+                        <h3 class="text-sm font-bold text-gray-900 flex items-center gap-2">
+                            <svg class="w-4 h-4 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
                             </svg>
-                            Get Live Quote
-                        </span>
-                    </button>
-                    
-                    <!-- Buy Button (shown only when proposal is active) -->
-                    <button type="button" id="buy-btn" class="hidden w-full mt-2 px-4 py-3 bg-gradient-to-r from-green-600 to-emerald-600 text-white font-bold rounded-lg hover:from-green-700 hover:to-emerald-700 transition-all shadow-lg hover:shadow-xl transform hover:scale-105">
-                        <span class="flex items-center justify-center">
-                            <svg class="w-6 h-6 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
-                            </svg>
-                            Buy Contract
-                        </span>
-                    </button>
-                </div>
-            </div>
+                            Quote & Execute
+                        </h3>
+                    </div>
+                    <div class="p-4 space-y-3">
+                        
+                        <!-- Potential Payout Display -->
+                        <div class="p-4 bg-gradient-to-br from-green-50 to-emerald-50 border-2 border-green-200 rounded-xl">
+                            <p class="text-xs text-green-700 font-semibold mb-1 uppercase tracking-wide">Potential Payout</p>
+                            <p class="text-3xl font-bold text-green-900 tabular-nums" id="payout-value">--</p>
+                        </div>
 
-            <!-- Direction Selection -->
-            <div class="bg-white/90 backdrop-blur-sm rounded-2xl shadow-lg p-4 border border-gray-100">
-                <h3 class="text-sm font-bold text-gray-700 mb-3 flex items-center">
-                    <svg class="w-4 h-4 mr-2 text-purple-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16V4m0 0L3 8m4-4l4 4m6 0v12m0 0l4-4m-4 4l-4-4"/>
-                    </svg>
-                    Trade Direction
-                </h3>
-                <div class="grid grid-cols-3 gap-2">
-                    <button type="button" class="direction-btn" data-direction="CALL">
-                        <svg class="w-5 h-5 mb-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 10l7-7m0 0l7 7m-7-7v18"/>
-                        </svg>
-                        <span>Rise</span>
-                    </button>
-                    <button type="button" class="direction-btn" data-direction="PUT">
-                        <svg class="w-5 h-5 mb-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 14l-7 7m0 0l-7-7m7 7V3"/>
-                        </svg>
-                        <span>Fall</span>
-                    </button>
-                    <button type="button" class="direction-btn active" data-direction="AUTO">
-                        <svg class="w-5 h-5 mb-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/>
-                        </svg>
-                        <span>Auto</span>
-                    </button>
-                </div>
-                <div class="mt-4 p-3 bg-gradient-to-r from-purple-50 to-pink-50 border border-purple-200 rounded-lg">
-                    <p class="text-xs text-purple-800">
-                        <strong>Auto Mode:</strong> Bot will make trading decisions based on configured strategy (Phase 2)
-                    </p>
-                </div>
-            </div>
-        </div>
+                        <!-- Live Proposal Info (Hidden until quote requested) -->
+                        <div id="proposal-info" class="hidden space-y-3 p-4 bg-gradient-to-br from-blue-50 to-indigo-50 border-2 border-blue-200 rounded-xl">
+                            <div class="flex items-center gap-2 mb-2">
+                                <svg class="w-4 h-4 text-blue-600 animate-pulse" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/>
+                                </svg>
+                                <span class="text-xs font-bold text-blue-900 uppercase tracking-wide">Live Quote</span>
+                            </div>
+                            <div class="grid grid-cols-2 gap-3">
+                                <div>
+                                    <p class="text-xs text-gray-600 font-medium mb-1">Ask Price</p>
+                                    <p class="text-lg font-bold text-gray-900 tabular-nums" id="ask-price">--</p>
+                                </div>
+                                <div>
+                                    <p class="text-xs text-gray-600 font-medium mb-1">Current Spot</p>
+                                    <p class="text-lg font-bold text-gray-700 tabular-nums" id="spot-price">--</p>
+                                </div>
+                            </div>
+                            <div class="pt-2 border-t border-blue-300">
+                                <p class="text-xs text-gray-600 font-medium mb-1">Potential Profit</p>
+                                <p class="text-xl font-bold text-green-600 tabular-nums" id="profit-value">--</p>
+                            </div>
+                        </div>
 
-        <!-- Bot Control Widget (Standard) -->
-        <div class="bg-white/90 backdrop-blur-sm rounded-2xl shadow-lg p-5 border border-gray-100" id="bot-widget-trade">
-            <div class="flex items-center justify-between mb-4">
-                <div>
-                    <h3 class="text-lg font-bold text-gray-900 flex items-center gap-2">
-                        <span class="w-3 h-3 rounded-full" id="trade-bot-status-dot"></span>
-                        Trading Bot
-                    </h3>
-                    <p class="text-sm text-gray-600 mt-1" id="trade-bot-status-text">Loading...</p>
-                </div>
-                <a href="/bot" class="p-2 hover:bg-gray-100 rounded-lg transition-colors" title="Bot Settings">
-                    <svg class="w-5 h-5 text-gray-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                        <circle cx="12" cy="12" r="3"></circle>
-                        <path d="M12 1v6m0 6v6m5.2-13.2l-4.2 4.2m0 6l4.2 4.2M23 12h-6m-6 0H5m13.2 5.2l-4.2-4.2m0-6l-4.2-4.2"></path>
-                    </svg>
-                </a>
-            </div>
+                        <!-- Action Buttons -->
+                        <button type="button" id="get-quote-btn" class="w-full px-4 py-3.5 bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-bold rounded-xl hover:from-blue-700 hover:to-indigo-700 transition-all shadow-lg hover:shadow-xl transform hover:scale-[1.02] active:scale-[0.98]">
+                            <span class="flex items-center justify-center gap-2">
+                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                                </svg>
+                                Get Live Quote
+                            </span>
+                        </button>
+                        
+                        <button type="button" id="buy-btn" class="hidden w-full px-4 py-4 bg-gradient-to-r from-green-600 to-emerald-600 text-white font-bold rounded-xl hover:from-green-700 hover:to-emerald-700 transition-all shadow-xl hover:shadow-2xl transform hover:scale-[1.02] active:scale-[0.98]">
+                            <span class="flex items-center justify-center gap-2 text-lg">
+                                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                                </svg>
+                                Buy Contract Now
+                            </span>
+                        </button>
 
-            <!-- Bot Metrics -->
-            <div class="grid grid-cols-3 gap-3 mb-4">
-                <div class="bg-gradient-to-br from-blue-50 to-blue-100 rounded-lg p-3 text-center">
-                    <p class="text-xs text-blue-600 font-medium mb-1">Systems</p>
-                    <p class="text-xl font-bold text-blue-900" id="trade-bot-systems">0</p>
+                        <!-- Risk Warning -->
+                        <div class="p-3 bg-yellow-50 border border-yellow-200 rounded-lg">
+                            <div class="flex gap-2">
+                                <svg class="w-4 h-4 text-yellow-600 flex-shrink-0 mt-0.5" fill="currentColor" viewBox="0 0 20 20">
+                                    <path fill-rule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clip-rule="evenodd"/>
+                                </svg>
+                                <p class="text-xs text-yellow-800 leading-relaxed">Trading involves risk. Only trade with money you can afford to lose.</p>
+                            </div>
+                        </div>
+                    </div>
                 </div>
-                <div class="bg-gradient-to-br from-green-50 to-green-100 rounded-lg p-3 text-center">
-                    <p class="text-xs text-green-600 font-medium mb-1">Trades</p>
-                    <p class="text-xl font-bold text-green-900" id="trade-bot-trades">0</p>
-                </div>
-                <div class="bg-gradient-to-br from-purple-50 to-purple-100 rounded-lg p-3 text-center">
-                    <p class="text-xs text-purple-600 font-medium mb-1">P/L</p>
-                    <p class="text-xl font-bold text-purple-900" id="trade-bot-pl">$0</p>
-                </div>
-            </div>
 
-            <!-- Bot Actions -->
-            <div class="flex gap-2">
-                <button type="button" id="trade-bot-primary-action" class="flex-1 px-4 py-2.5 rounded-lg font-semibold transition-all">
-                    Start
-                </button>
-                <button type="button" id="trade-bot-pause-action" class="hidden px-4 py-2.5 bg-yellow-50 text-yellow-700 border border-yellow-300 rounded-lg font-semibold hover:bg-yellow-100 transition-all">
-                    Pause
-                </button>
-            </div>
+                <!-- Full Bot Control Panel -->
+                <div class="bg-gradient-to-br from-white to-gray-50 backdrop-blur-sm rounded-2xl shadow-lg border border-gray-200 overflow-hidden" id="bot-widget-trade">
+                    <div class="border-b border-gray-200 bg-white/80 px-4 py-3">
+                        <div class="flex items-center justify-between">
+                            <div class="flex items-center gap-2">
+                                <span class="w-3 h-3 rounded-full" id="trade-bot-status-dot"></span>
+                                <h3 class="text-sm font-bold text-gray-900">Trading Bot</h3>
+                            </div>
+                            <a href="/bot" class="p-1.5 hover:bg-gray-100 rounded-lg transition-colors" title="Bot Settings">
+                                <svg class="w-4 h-4 text-gray-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                    <circle cx="12" cy="12" r="3"></circle>
+                                    <path d="M12 1v6m0 6v6m5.2-13.2l-4.2 4.2m0 6l4.2 4.2M23 12h-6m-6 0H5m13.2 5.2l-4.2-4.2m0-6l-4.2-4.2"></path>
+                                </svg>
+                            </a>
+                        </div>
+                        <p class="text-xs text-gray-600 mt-1" id="trade-bot-status-text">Loading...</p>
+                    </div>
 
-            <!-- Active Bot Positions -->
-            <div id="bot-positions-container" class="hidden mt-4 pt-4 border-t border-gray-200">
-                <p class="text-xs font-semibold text-gray-700 mb-2 flex items-center">
-                    <svg class="w-4 h-4 mr-1 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"/>
-                    </svg>
-                    Active Bot Positions
-                </p>
-                <div id="bot-positions-list" class="space-y-2 max-h-48 overflow-y-auto">
-                    <!-- Positions will be dynamically inserted here -->
-                </div>
-            </div>
+                    <div class="p-4">
+                        <!-- Bot Metrics -->
+                        <div class="grid grid-cols-3 gap-2 mb-4">
+                            <div class="bg-gradient-to-br from-blue-50 to-blue-100 rounded-lg p-3 text-center">
+                                <p class="text-xs text-blue-600 font-medium mb-1">Systems</p>
+                                <p class="text-xl font-bold text-blue-900 tabular-nums" id="trade-bot-systems">0</p>
+                            </div>
+                            <div class="bg-gradient-to-br from-green-50 to-green-100 rounded-lg p-3 text-center">
+                                <p class="text-xs text-green-600 font-medium mb-1">Trades</p>
+                                <p class="text-xl font-bold text-green-900 tabular-nums" id="trade-bot-trades">0</p>
+                            </div>
+                            <div class="bg-gradient-to-br from-purple-50 to-purple-100 rounded-lg p-3 text-center">
+                                <p class="text-xs text-purple-600 font-medium mb-1">P/L</p>
+                                <p class="text-xl font-bold text-purple-900 tabular-nums" id="trade-bot-pl">$0</p>
+                            </div>
+                        </div>
 
-            <!-- Error Display -->
-            <div id="trade-bot-error" class="hidden mt-4 p-3 bg-red-50 border border-red-200 rounded-lg">
-                <div class="flex items-start gap-2">
-                    <svg class="w-4 h-4 text-red-600 mt-0.5 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20">
-                        <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clip-rule="evenodd"/>
-                    </svg>
-                    <p class="text-xs text-red-700" id="trade-bot-error-text"></p>
+                        <!-- Bot Actions -->
+                        <div class="space-y-2">
+                            <button type="button" id="trade-bot-primary-action" class="w-full px-4 py-3 rounded-xl font-bold transition-all shadow-md hover:shadow-lg">
+                                Start Bot
+                            </button>
+                            <button type="button" id="trade-bot-pause-action" class="hidden w-full px-4 py-3 bg-yellow-50 text-yellow-700 border-2 border-yellow-300 rounded-xl font-bold hover:bg-yellow-100 transition-all">
+                                Pause Bot
+                            </button>
+                        </div>
+
+                        <!-- Active Bot Positions -->
+                        <div id="bot-positions-container" class="hidden mt-4 pt-4 border-t border-gray-200">
+                            <p class="text-xs font-semibold text-gray-700 mb-2 flex items-center gap-1">
+                                <svg class="w-4 h-4 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"/>
+                                </svg>
+                                Active Positions
+                            </p>
+                            <div id="bot-positions-list" class="space-y-2 max-h-48 overflow-y-auto">
+                                <!-- Positions will be dynamically inserted here -->
+                            </div>
+                        </div>
+
+                        <!-- Error Display -->
+                        <div id="trade-bot-error" class="hidden mt-4 p-3 bg-red-50 border-2 border-red-200 rounded-xl">
+                            <div class="flex items-start gap-2">
+                                <svg class="w-4 h-4 text-red-600 mt-0.5 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20">
+                                    <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clip-rule="evenodd"/>
+                                </svg>
+                                <p class="text-xs text-red-700 font-medium" id="trade-bot-error-text"></p>
+                            </div>
+                        </div>
+                    </div>
                 </div>
+
             </div>
         </div>
     </div>
@@ -292,60 +452,76 @@
 </div>
 
 <!-- Buy Confirmation Modal -->
-<div id="buy-modal" class="hidden fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center p-4">
-    <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full transform transition-all">
+<div id="buy-modal" class="hidden fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl shadow-2xl max-w-md w-full transform transition-all">
         <div class="p-6">
             <div class="flex items-center justify-between mb-4">
-                <h3 class="text-xl font-bold text-gray-900">Confirm Purchase</h3>
-                <button type="button" id="close-buy-modal" class="text-gray-400 hover:text-gray-600">
-                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <div class="flex items-center gap-3">
+                    <div class="w-12 h-12 rounded-full bg-gradient-to-br from-green-500 to-emerald-600 flex items-center justify-center">
+                        <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                        </svg>
+                    </div>
+                    <h3 class="text-xl font-bold text-gray-900">Confirm Purchase</h3>
+                </div>
+                <button type="button" id="close-buy-modal" class="p-2 hover:bg-gray-100 rounded-lg transition-colors">
+                    <svg class="w-6 h-6 text-gray-400 hover:text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
                     </svg>
                 </button>
             </div>
             
-            <div class="bg-yellow-50 border-l-4 border-yellow-400 p-4 mb-4">
-                <div class="flex">
-                    <svg class="w-5 h-5 text-yellow-400 mr-2" fill="currentColor" viewBox="0 0 20 20">
+            <div class="bg-gradient-to-r from-yellow-50 to-amber-50 border-l-4 border-yellow-400 p-4 mb-5 rounded-lg">
+                <div class="flex gap-3">
+                    <svg class="w-5 h-5 text-yellow-600 flex-shrink-0 mt-0.5" fill="currentColor" viewBox="0 0 20 20">
                         <path fill-rule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clip-rule="evenodd"/>
                     </svg>
-                    <p class="text-sm text-yellow-700 font-medium">You are about to purchase a contract with real money</p>
+                    <div>
+                        <p class="text-sm text-yellow-800 font-semibold mb-1">Real Money Transaction</p>
+                        <p class="text-xs text-yellow-700 leading-relaxed">You are about to purchase a contract with real funds. Please review carefully.</p>
+                    </div>
                 </div>
             </div>
             
-            <div class="space-y-3 mb-6">
-                <div class="flex justify-between text-sm">
-                    <span class="text-gray-600">Contract Type:</span>
-                    <span class="font-semibold text-gray-900" id="modal-contract-type">--</span>
+            <div class="space-y-3 mb-6 p-4 bg-gray-50 rounded-xl">
+                <div class="flex justify-between items-center text-sm">
+                    <span class="text-gray-600 font-medium">Contract Type:</span>
+                    <span class="font-bold text-gray-900" id="modal-contract-type">--</span>
                 </div>
-                <div class="flex justify-between text-sm">
-                    <span class="text-gray-600">Symbol:</span>
-                    <span class="font-semibold text-gray-900" id="modal-symbol">--</span>
+                <div class="flex justify-between items-center text-sm">
+                    <span class="text-gray-600 font-medium">Symbol:</span>
+                    <span class="font-bold text-gray-900" id="modal-symbol">--</span>
                 </div>
-                <div class="flex justify-between text-sm">
-                    <span class="text-gray-600">Duration:</span>
-                    <span class="font-semibold text-gray-900" id="modal-duration">--</span>
+                <div class="flex justify-between items-center text-sm">
+                    <span class="text-gray-600 font-medium">Duration:</span>
+                    <span class="font-bold text-gray-900" id="modal-duration">--</span>
                 </div>
-                <div class="flex justify-between text-sm border-t pt-2">
-                    <span class="text-gray-600">Purchase Price:</span>
-                    <span class="font-bold text-gray-900 text-lg" id="modal-price">--</span>
+                <div class="h-px bg-gray-300 my-2"></div>
+                <div class="flex justify-between items-center">
+                    <span class="text-gray-600 font-semibold text-sm">Purchase Price:</span>
+                    <span class="font-bold text-gray-900 text-xl tabular-nums" id="modal-price">--</span>
                 </div>
-                <div class="flex justify-between text-sm">
-                    <span class="text-gray-600">Potential Payout:</span>
-                    <span class="font-bold text-green-600 text-lg" id="modal-payout">--</span>
+                <div class="flex justify-between items-center">
+                    <span class="text-gray-600 font-semibold text-sm">Potential Payout:</span>
+                    <span class="font-bold text-green-600 text-xl tabular-nums" id="modal-payout">--</span>
                 </div>
-                <div class="flex justify-between text-sm">
-                    <span class="text-gray-600">Potential Profit:</span>
-                    <span class="font-bold text-blue-600 text-lg" id="modal-profit">--</span>
+                <div class="flex justify-between items-center">
+                    <span class="text-gray-600 font-semibold text-sm">Potential Profit:</span>
+                    <span class="font-bold text-blue-600 text-xl tabular-nums" id="modal-profit">--</span>
                 </div>
             </div>
             
             <div class="flex gap-3">
-                <button type="button" id="cancel-buy-btn" class="flex-1 px-4 py-3 bg-gray-200 text-gray-700 font-bold rounded-lg hover:bg-gray-300 transition-colors">
+                <button type="button" id="cancel-buy-btn" class="flex-1 px-4 py-3.5 bg-gray-100 text-gray-700 font-bold rounded-xl hover:bg-gray-200 transition-all">
                     Cancel
                 </button>
-                <button type="button" id="confirm-buy-btn" class="flex-1 px-4 py-3 bg-gradient-to-r from-green-600 to-emerald-600 text-white font-bold rounded-lg hover:from-green-700 hover:to-emerald-700 transition-all shadow-lg">
-                    Confirm Purchase
+                <button type="button" id="confirm-buy-btn" class="flex-1 px-4 py-3.5 bg-gradient-to-r from-green-600 to-emerald-600 text-white font-bold rounded-xl hover:from-green-700 hover:to-emerald-700 transition-all shadow-lg hover:shadow-xl transform hover:scale-[1.02] active:scale-[0.98]">
+                    <span class="flex items-center justify-center gap-2">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/>
+                        </svg>
+                        Confirm Purchase
+                    </span>
                 </button>
             </div>
         </div>
@@ -389,13 +565,61 @@
     }
 }
 
+/* Price Change Badge */
+.price-change-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.25rem 0.625rem;
+    border-radius: 0.5rem;
+    font-size: 0.875rem;
+    font-weight: 700;
+    background: linear-gradient(135deg, #10B981 0%, #059669 100%);
+    color: white;
+}
+
+.price-change-badge.negative {
+    background: linear-gradient(135deg, #EF4444 0%, #DC2626 100%);
+}
+
+.price-change-badge.negative svg {
+    transform: rotate(180deg);
+}
+
+/* Chart Timeframe Buttons */
+.chart-timeframe-btn {
+    padding: 0.375rem 0.875rem;
+    border-radius: 0.5rem;
+    border: 1px solid #E5E7EB;
+    background: white;
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: #6B7280;
+    cursor: pointer;
+    transition: all 0.2s;
+}
+
+.chart-timeframe-btn:hover {
+    border-color: #3B82F6;
+    color: #3B82F6;
+    background: #EFF6FF;
+}
+
+.chart-timeframe-btn.active {
+    border-color: #3B82F6;
+    background: #3B82F6;
+    color: white;
+}
+
+/* Direction Buttons */
 .direction-btn {
     flex: 1;
     display: flex;
     flex-direction: column;
     align-items: center;
-    padding: 0.75rem;
-    border-radius: 0.75rem;
+    justify-content: center;
+    padding: 1rem 0.5rem;
+    border-radius: 0.875rem;
     border: 2px solid #E5E7EB;
     background: white;
     font-size: 0.875rem;
@@ -403,54 +627,160 @@
     color: #6B7280;
     cursor: pointer;
     transition: all 0.2s;
+    min-height: 90px;
 }
 
 .direction-btn:hover {
     border-color: #3B82F6;
-    background: #EFF6FF;
+    background: linear-gradient(135deg, #EFF6FF 0%, #DBEAFE 100%);
+    color: #3B82F6;
+    transform: translateY(-2px);
+    box-shadow: 0 4px 12px rgba(59, 130, 246, 0.2);
 }
 
 .direction-btn.active {
     border-color: #3B82F6;
     background: linear-gradient(135deg, #3B82F6 0%, #8B5CF6 100%);
     color: white;
+    box-shadow: 0 4px 16px rgba(59, 130, 246, 0.4);
 }
 
-.bot-btn {
-    display: flex;
-    align-items: center;
-    justify-center;
-    gap: 0.5rem;
-    padding: 1rem 2rem;
-    border-radius: 0.75rem;
-    border: none;
-    font-size: 1rem;
-    font-weight: 700;
+.direction-btn.active:hover {
+    background: linear-gradient(135deg, #2563EB 0%, #7C3AED 100%);
+}
+
+/* Stake Quick Buttons */
+.stake-quick-btn {
+    flex: 1;
+    padding: 0.5rem;
+    border-radius: 0.5rem;
+    border: 1px solid #E5E7EB;
+    background: white;
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: #6B7280;
     cursor: pointer;
-    transition: all 0.3s;
-    min-width: 200px;
+    transition: all 0.2s;
 }
 
-.bot-start {
+.stake-quick-btn:hover {
+    border-color: #3B82F6;
+    background: #EFF6FF;
+    color: #3B82F6;
+}
+
+.stake-quick-btn:active {
+    transform: scale(0.95);
+}
+
+/* Bot Status Colors */
+#trade-bot-status-dot.stopped,
+#bot-status-dot-quick.stopped {
+    background: #9CA3AF;
+}
+
+#trade-bot-status-dot.running,
+#bot-status-dot-quick.running {
+    background: #10B981;
+    animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+
+#trade-bot-status-dot.paused,
+#bot-status-dot-quick.paused {
+    background: #F59E0B;
+}
+
+#trade-bot-status-dot.error,
+#bot-status-dot-quick.error {
+    background: #EF4444;
+}
+
+/* Primary Bot Action Button States */
+#trade-bot-primary-action.bot-start {
     background: linear-gradient(135deg, #10B981 0%, #059669 100%);
     color: white;
     box-shadow: 0 4px 12px rgba(16, 185, 129, 0.3);
 }
 
-.bot-start:hover {
-    transform: translateY(-2px);
+#trade-bot-primary-action.bot-start:hover {
+    background: linear-gradient(135deg, #059669 0%, #047857 100%);
     box-shadow: 0 6px 16px rgba(16, 185, 129, 0.4);
 }
 
-.bot-stop {
+#trade-bot-primary-action.bot-stop {
     background: linear-gradient(135deg, #EF4444 0%, #DC2626 100%);
     color: white;
     box-shadow: 0 4px 12px rgba(239, 68, 68, 0.3);
 }
 
-.bot-stop:hover {
-    transform: translateY(-2px);
+#trade-bot-primary-action.bot-stop:hover {
+    background: linear-gradient(135deg, #DC2626 0%, #B91C1C 100%);
     box-shadow: 0 6px 16px rgba(239, 68, 68, 0.4);
+}
+
+#trade-bot-primary-action.bot-resume {
+    background: linear-gradient(135deg, #3B82F6 0%, #2563EB 100%);
+    color: white;
+    box-shadow: 0 4px 12px rgba(59, 130, 246, 0.3);
+}
+
+#trade-bot-primary-action.bot-resume:hover {
+    background: linear-gradient(135deg, #2563EB 0%, #1D4ED8 100%);
+    box-shadow: 0 6px 16px rgba(59, 130, 246, 0.4);
+}
+
+/* Scroll Styling */
+#bot-positions-list::-webkit-scrollbar {
+    width: 6px;
+}
+
+#bot-positions-list::-webkit-scrollbar-track {
+    background: #F3F4F6;
+    border-radius: 3px;
+}
+
+#bot-positions-list::-webkit-scrollbar-thumb {
+    background: #D1D5DB;
+    border-radius: 3px;
+}
+
+#bot-positions-list::-webkit-scrollbar-thumb:hover {
+    background: #9CA3AF;
+}
+
+/* Responsive adjustments */
+@media (max-width: 1280px) {
+    .direction-btn {
+        min-height: 80px;
+        padding: 0.75rem 0.5rem;
+    }
+}
+
+@media (max-width: 640px) {
+    .direction-btn {
+        min-height: 70px;
+        padding: 0.625rem 0.375rem;
+        font-size: 0.75rem;
+    }
+    
+    .direction-btn svg {
+        width: 1.25rem;
+        height: 1.25rem;
+    }
+}
+
+/* Price Flash Animation */
+@keyframes priceFlash {
+    0%, 100% {
+        background: transparent;
+    }
+    50% {
+        background: rgba(59, 130, 246, 0.2);
+    }
+}
+
+.price-flash {
+    animation: priceFlash 0.3s ease-in-out;
 }
 </style>
 
@@ -617,8 +947,43 @@ function handleTickUpdate(tick) {
     const time = tick.epoch;
     
     // Update price display
-    document.getElementById('asset-price').textContent = price.toFixed(2);
-    document.getElementById('asset-name').textContent = tick.symbol || currentSymbol;
+    const priceEl = document.getElementById('asset-price');
+    const changeEl = document.getElementById('asset-change');
+    const changeBadge = document.getElementById('asset-change-badge');
+    const lastUpdateEl = document.getElementById('last-update-time');
+    
+    if (priceEl) {
+        const oldPrice = parseFloat(priceEl.textContent.replace(/[^0-9.-]/g, ''));
+        priceEl.textContent = price.toFixed(2);
+        
+        // Add flash animation on price change
+        if (!isNaN(oldPrice) && oldPrice !== price) {
+            priceEl.classList.add('price-flash');
+            setTimeout(() => priceEl.classList.remove('price-flash'), 300);
+        }
+    }
+    
+    if (document.getElementById('asset-name')) {
+        document.getElementById('asset-name').textContent = tick.symbol || currentSymbol;
+    }
+    
+    // Update timestamp
+    if (lastUpdateEl) {
+        const date = new Date(time * 1000);
+        lastUpdateEl.textContent = date.toLocaleTimeString();
+    }
+    
+    // Update change badge if data available
+    if (tick.change && changeEl && changeBadge) {
+        const change = parseFloat(tick.change);
+        changeEl.textContent = (change >= 0 ? '+' : '') + change.toFixed(2) + '%';
+        
+        if (change >= 0) {
+            changeBadge.classList.remove('negative');
+        } else {
+            changeBadge.classList.add('negative');
+        }
+    }
     
     // Update chart
     if (lineSeries) {
@@ -839,6 +1204,43 @@ document.querySelectorAll('.direction-btn').forEach(btn => {
     });
 });
 
+// Stake quick buttons
+document.querySelectorAll('.stake-quick-btn').forEach(btn => {
+    btn.addEventListener('click', function() {
+        const amount = this.dataset.amount;
+        document.getElementById('stake-amount').value = amount;
+        
+        // Cancel existing proposal when stake changes
+        if (proposalSubscriptionId) {
+            cancelProposal();
+            const btn = document.getElementById('get-quote-btn');
+            const span = btn.querySelector('span');
+            if (span) {
+                span.innerHTML = '<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>Get Live Quote';
+            }
+        }
+    });
+});
+
+// Bot status quick view toggle
+const toggleBotStatus = document.getElementById('toggle-bot-status');
+const botStatusExpanded = document.getElementById('bot-status-expanded');
+const botStatusChevron = document.getElementById('bot-status-chevron');
+
+if (toggleBotStatus && botStatusExpanded && botStatusChevron) {
+    toggleBotStatus.addEventListener('click', function() {
+        const isHidden = botStatusExpanded.classList.contains('hidden');
+        
+        if (isHidden) {
+            botStatusExpanded.classList.remove('hidden');
+            botStatusChevron.style.transform = 'rotate(180deg)';
+        } else {
+            botStatusExpanded.classList.add('hidden');
+            botStatusChevron.style.transform = 'rotate(0deg)';
+        }
+    });
+}
+
 // Get Quote button handler
 document.getElementById('get-quote-btn').addEventListener('click', function() {
     const icon = this.querySelector('svg');
@@ -927,6 +1329,13 @@ function updateTradeBotWidget(data) {
     const primaryAction = document.getElementById('trade-bot-primary-action');
     const pauseAction = document.getElementById('trade-bot-pause-action');
     const positionsContainer = document.getElementById('bot-positions-container');
+    
+    // Also update quick view elements
+    const statusDotQuick = document.getElementById('bot-status-dot-quick');
+    const statusTextQuick = document.getElementById('bot-status-text-quick');
+    const systemsCountQuick = document.getElementById('bot-systems-count-quick');
+    const tradesCountQuick = document.getElementById('bot-trades-count-quick');
+    const plQuick = document.getElementById('bot-pl-quick');
 
     // Status indicator
     const statusConfig = {
@@ -934,59 +1343,88 @@ function updateTradeBotWidget(data) {
             color: 'bg-gray-400', 
             text: 'Bot stopped - Ready to start', 
             primaryLabel: 'Start Bot', 
-            primaryClass: 'bg-gradient-to-r from-green-600 to-emerald-600 text-white hover:from-green-700 hover:to-emerald-700'
+            primaryClass: 'bot-start'
         },
         running: { 
             color: 'bg-green-500 animate-pulse', 
             text: 'Bot running - Monitoring markets', 
             primaryLabel: 'Stop Bot', 
-            primaryClass: 'bg-gradient-to-r from-red-600 to-rose-600 text-white hover:from-red-700 hover:to-rose-700'
+            primaryClass: 'bot-stop'
         },
         paused: { 
             color: 'bg-yellow-500', 
             text: 'Bot paused - Click resume to continue', 
             primaryLabel: 'Resume Bot', 
-            primaryClass: 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white hover:from-blue-700 hover:to-indigo-700'
+            primaryClass: 'bot-resume'
         },
         error: { 
             color: 'bg-red-500', 
             text: 'Bot error - Check logs', 
             primaryLabel: 'Stop Bot', 
-            primaryClass: 'bg-gradient-to-r from-red-600 to-rose-600 text-white hover:from-red-700 hover:to-rose-700'
+            primaryClass: 'bot-stop'
         }
     };
 
     const config = statusConfig[data.status] || statusConfig.stopped;
     
-    statusDot.className = `w-3 h-3 rounded-full ${config.color}`;
-    statusText.textContent = config.text;
+    if (statusDot) {
+        statusDot.className = `w-3 h-3 rounded-full ${data.status}`;
+    }
+    if (statusText) {
+        statusText.textContent = config.text;
+    }
+    if (statusDotQuick) {
+        statusDotQuick.className = `w-2 h-2 rounded-full ${data.status}`;
+    }
+    if (statusTextQuick) {
+        statusTextQuick.textContent = config.text;
+    }
 
     // Metrics
     const systemsActive = data.active_trading_systems?.length || 0;
-    systemsCount.textContent = systemsActive;
-    tradesCount.textContent = data.total_trades || 0;
+    if (systemsCount) systemsCount.textContent = systemsActive;
+    if (systemsCountQuick) systemsCountQuick.textContent = systemsActive;
+    
+    const totalTrades = data.total_trades || 0;
+    if (tradesCount) tradesCount.textContent = totalTrades;
+    if (tradesCountQuick) tradesCountQuick.textContent = totalTrades;
     
     const pl = data.total_profit || 0;
-    plValue.textContent = (pl >= 0 ? '+' : '') + '$' + pl.toFixed(2);
-    plValue.className = 'text-xl font-bold ' + (pl >= 0 ? 'text-green-900' : 'text-red-900');
+    const plText = (pl >= 0 ? '+' : '') + '$' + pl.toFixed(2);
+    const plClass = pl >= 0 ? 'text-green-900' : 'text-red-900';
+    
+    if (plValue) {
+        plValue.textContent = plText;
+        plValue.className = `text-xl font-bold tabular-nums ${plClass}`;
+    }
+    if (plQuick) {
+        plQuick.textContent = plText;
+        plQuick.className = `text-xl font-bold tabular-nums ${plClass}`;
+    }
 
     // Action buttons
-    primaryAction.textContent = config.primaryLabel;
-    primaryAction.className = `flex-1 px-4 py-2.5 rounded-lg font-semibold transition-all ${config.primaryClass}`;
+    if (primaryAction) {
+        primaryAction.textContent = config.primaryLabel;
+        primaryAction.className = `w-full px-4 py-3 rounded-xl font-bold transition-all shadow-md hover:shadow-lg ${config.primaryClass}`;
+    }
 
     // Show/hide pause button
-    if (data.status === 'running') {
-        pauseAction.classList.remove('hidden');
-    } else {
-        pauseAction.classList.add('hidden');
+    if (pauseAction) {
+        if (data.status === 'running') {
+            pauseAction.classList.remove('hidden');
+        } else {
+            pauseAction.classList.add('hidden');
+        }
     }
 
     // Active positions from bot
-    if (data.status === 'running' && data.current_positions && Object.keys(data.current_positions).length > 0) {
-        updateBotPositions(data.current_positions);
-        positionsContainer.classList.remove('hidden');
-    } else {
-        positionsContainer.classList.add('hidden');
+    if (positionsContainer) {
+        if (data.status === 'running' && data.current_positions && Object.keys(data.current_positions).length > 0) {
+            updateBotPositions(data.current_positions);
+            positionsContainer.classList.remove('hidden');
+        } else {
+            positionsContainer.classList.add('hidden');
+        }
     }
 }
 
