@@ -786,6 +786,12 @@
 
 <script src="https://unpkg.com/lightweight-charts@4.2.1/dist/lightweight-charts.standalone.production.js"></script>
 <script>
+// Force cache clear on page load
+if (performance.navigation.type !== 1) {
+    console.log('Trade page loaded - v2.0.0');
+}
+</script>
+<script>
 let chart = null;
 let lineSeries = null;
 let ws = null;
@@ -1538,8 +1544,9 @@ window.addEventListener('beforeunload', () => {
 </script>
 
 <!-- Load authentication and data scripts -->
-<script src="{{ url_for('static', filename='auth-check.js') }}?v=20261103"></script>
-<script src="{{ url_for('static', filename='cache-loader.js') }}?v=20261103"></script>
-<script src="{{ url_for('static', filename='deriv-websocket.js') }}?v=20261103"></script>
+<script src="{{ url_for('static', filename='auth-check.js') }}?v=20250111"></script>
+<script src="{{ url_for('static', filename='cache-loader.js') }}?v=20250111"></script>
+<script src="{{ url_for('static', filename='deriv-websocket.js') }}?v=20250111"></script>
+<script src="{{ url_for('static', filename='bot-status.js') }}?v=20250111"></script>
 
 {% endblock %}
