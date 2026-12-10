@@ -1091,8 +1091,8 @@ async function getProposal() {
     const amount = parseFloat(document.getElementById('stake-amount').value);
     
     try {
-        // First, ensure we have trading WebSocket
-        if (!proposalWS || proposalWS.readyState !== WebSocket.OPEN) {
+        // First, ensure we have shared WebSocket client connected
+        if (!window.derivClient || !window.derivClient.isConnected()) {
             await initProposalWebSocket();
             // Wait a bit for connection
             await new Promise(resolve => setTimeout(resolve, 1000));
@@ -1121,6 +1121,11 @@ async function getProposal() {
             if (!window.derivClient) {
                 showNotification('WebSocket client not available', 'error');
                 return;
+            }
+            
+            // Cancel any previous proposal subscription first
+            if (proposalSubscriptionId) {
+                cancelProposal();
             }
             
             // Set up proposal handler
