@@ -276,6 +276,16 @@ class DerivWebSocketClient {
                     this.heartbeatTimer = null;
                 }
                 
+                // Reject all pending trading operations (not subscriptions)
+                // Trading operations (buy/sell) must never be replayed after reconnection
+                if (this.pendingRequests.size > 0) {
+                    console.warn(`Rejecting ${this.pendingRequests.size} pending requests due to disconnect`);
+                    for (const [reqId, pending] of this.pendingRequests.entries()) {
+                        pending.reject(new Error('WebSocket disconnected before response received'));
+                    }
+                    this.pendingRequests.clear();
+                }
+                
                 // Auto-reconnect if not intentional disconnect and haven't exceeded max attempts
                 if (event.code !== 1000 && wasConnected && this.reconnectAttempts < this.maxReconnectAttempts) {
                     this.reconnect();
@@ -311,6 +321,10 @@ class DerivWebSocketClient {
 
     resubscribeAll() {
         console.log('Resubscribing to', this.subscriptions.size, 'subscriptions');
+        
+        // SAFETY: Only resubscribe to data streams (balance, portfolio, contracts)
+        // Trading operations (buy/sell) are NEVER replayed after reconnection
+        // They use pendingRequests Map which is cleared on disconnect
         
         // Resubscribe to balance
         if (this.subscriptions.has('balance')) {
@@ -657,6 +671,15 @@ class DerivWebSocketClient {
             if (this.heartbeatTimer) {
                 clearInterval(this.heartbeatTimer);
                 this.heartbeatTimer = null;
+            }
+            
+            // Reject all pending requests before closing
+            if (this.pendingRequests.size > 0) {
+                console.warn(`Rejecting ${this.pendingRequests.size} pending requests due to intentional disconnect`);
+                for (const [reqId, pending] of this.pendingRequests.entries()) {
+                    pending.reject(new Error('WebSocket disconnected intentionally'));
+                }
+                this.pendingRequests.clear();
             }
             
             // Close WebSocket
