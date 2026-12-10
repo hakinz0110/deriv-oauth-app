@@ -2547,18 +2547,41 @@ def get_bot_status():
         
         user_id = selected_account.get('account_id')
         
-        # Get bot from database
-        bot = BotService.get_or_create_bot(user_id)
+        # Get bot from database (may return None if table doesn't exist)
+        try:
+            bot = BotService.get_or_create_bot(user_id)
+        except Exception as db_error:
+            current_app.logger.warning(f'Bot database unavailable: {str(db_error)}')
+            # Return default inactive state if database unavailable
+            return jsonify({
+                'status': 'success',
+                'bot': {
+                    'user_id': user_id,
+                    'status': 'inactive',
+                    'name': 'My Trading Bot'
+                },
+                'executor_status': None,
+                'is_running': False,
+                'warning': 'Bot database temporarily unavailable'
+            })
+        
+        if not bot:
+            return jsonify({
+                'status': 'success',
+                'bot': {'user_id': user_id, 'status': 'inactive'},
+                'executor_status': None,
+                'is_running': False
+            })
         
         # Get executor status if running
-        executor = BotExecutor.get_bot_executor(bot['id'])
+        executor = BotExecutor.get_bot_executor(bot.get('id'))
         executor_status = executor.get_status() if executor else None
         
         return jsonify({
             'status': 'success',
             'bot': bot,
             'executor_status': executor_status,
-            'is_running': BotExecutor.is_bot_running(bot['id'])
+            'is_running': BotExecutor.is_bot_running(bot.get('id'))
         })
         
     except Exception as e:
@@ -3652,36 +3675,47 @@ def get_recent_trade_closures():
         limit = request.args.get('limit', 10, type=int)
         
         # Get recent trade_closed events from bot_logs
-        supabase = SupabaseService.get_client()
-        
-        query = supabase.table('bot_logs').select('*').eq(
-            'user_id', user_id
-        ).eq(
-            'event_type', 'trade_closed'
-        ).order('timestamp', desc=True).limit(limit)
-        
-        if since:
-            query = query.gte('timestamp', since)
-        
-        result = query.execute()
-        
-        closures = []
-        for log in result.data:
-            context = log.get('context_data', {})
-            closures.append({
-                'contract_id': log.get('trade_id'),
-                'outcome': context.get('outcome'),
-                'pnl': context.get('pnl'),
-                'pnl_percentage': context.get('pnl_percentage'),
-                'timestamp': log.get('timestamp'),
-                'trading_system_id': log.get('trading_system_id')
+        try:
+            supabase = SupabaseService.get_client()
+            
+            query = supabase.table('bot_logs').select('*').eq(
+                'user_id', user_id
+            ).eq(
+                'event_type', 'trade_closed'
+            ).order('timestamp', desc=True).limit(limit)
+            
+            if since:
+                query = query.gte('timestamp', since)
+            
+            result = query.execute()
+            
+            closures = []
+            for log in result.data:
+                context = log.get('context_data', {})
+                closures.append({
+                    'contract_id': log.get('trade_id'),
+                    'outcome': context.get('outcome'),
+                    'pnl': context.get('pnl'),
+                    'pnl_percentage': context.get('pnl_percentage'),
+                    'timestamp': log.get('timestamp'),
+                    'trading_system_id': log.get('trading_system_id')
+                })
+            
+            return jsonify({
+                'status': 'success',
+                'closures': closures,
+                'count': len(closures)
             })
-        
-        return jsonify({
-            'status': 'success',
-            'closures': closures,
-            'count': len(closures)
-        })
+            
+        except Exception as db_error:
+            # Gracefully handle missing bot_logs table or database errors
+            current_app.logger.warning(f'Bot logs unavailable: {str(db_error)}')
+            return jsonify({
+                'status': 'success',
+                'closures': [],
+                'count': 0,
+                'warning': 'Bot logs temporarily unavailable'
+            })
         
     except Exception as e:
         current_app.logger.error(f'Failed to get recent closures: {str(e)}')

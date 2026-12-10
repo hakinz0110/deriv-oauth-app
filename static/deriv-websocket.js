@@ -250,6 +250,9 @@ class DerivWebSocketClient {
                 this.reconnectAttempts = 0;
                 this.reconnectDelay = 1000; // Reset backoff
                 
+                // Start heartbeat to keep connection alive
+                this.startHeartbeat();
+                
                 // Resubscribe to all previous subscriptions
                 this.resubscribeAll();
             };
@@ -298,6 +301,25 @@ class DerivWebSocketClient {
             this.state = 'error';
             this.handleConnectionError('Connection failed: ' + error.message);
         }
+    }
+
+    startHeartbeat() {
+        // Clear any existing heartbeat
+        if (this.heartbeatTimer) {
+            clearInterval(this.heartbeatTimer);
+        }
+        
+        // Send ping every 30 seconds to keep connection alive
+        this.heartbeatTimer = setInterval(() => {
+            if (this.state === 'connected' && this.ws && this.ws.readyState === WebSocket.OPEN) {
+                try {
+                    // Send a lightweight ping request
+                    this.ws.send(JSON.stringify({ ping: 1 }));
+                } catch (error) {
+                    console.error('Failed to send heartbeat:', error);
+                }
+            }
+        }, 30000); // 30 seconds
     }
 
     reconnect() {
@@ -567,6 +589,12 @@ class DerivWebSocketClient {
         if (message.sell) {
             console.log('Sell response received');
             this.notifyHandlers('sell', message);
+        }
+
+        // Handle ping/pong for heartbeat
+        if (message.ping) {
+            // Server echoes ping back as pong confirmation
+            console.debug('Heartbeat pong received');
         }
 
         // Handle errors
