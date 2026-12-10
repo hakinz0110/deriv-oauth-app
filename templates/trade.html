@@ -1107,8 +1107,7 @@ async function getProposal() {
         // First, ensure we have shared WebSocket client connected
         if (!window.derivClient || !window.derivClient.isConnected()) {
             await initProposalWebSocket();
-            // Wait a bit for connection
-            await new Promise(resolve => setTimeout(resolve, 1000));
+            // initProposalWebSocket resolves only when connected, no additional wait needed
         }
         
         // Get proposal message from backend
@@ -1235,22 +1234,25 @@ function handleProposalUpdate(data) {
 
 // Cancel/forget proposal subscription
 function cancelProposal() {
+    // Always remove proposal handler if it exists
+    if (currentProposalHandler && window.derivClient) {
+        window.derivClient.off('proposal', currentProposalHandler);
+        currentProposalHandler = null;
+    }
+    
+    // Only send forget request if subscription exists and client is connected
     if (proposalSubscriptionId && window.derivClient && window.derivClient.isConnected()) {
         window.derivClient.forgetProposal(proposalSubscriptionId);
-        proposalSubscriptionId = null;
-        currentProposalId = null;
-        currentProposalData = null;
-        
-        // Remove proposal handler
-        if (currentProposalHandler) {
-            window.derivClient.off('proposal', currentProposalHandler);
-            currentProposalHandler = null;
-        }
-        
-        // Hide proposal info and buy button
-        document.getElementById('proposal-info').classList.add('hidden');
-        document.getElementById('buy-btn').classList.add('hidden');
     }
+    
+    // Clear proposal data
+    proposalSubscriptionId = null;
+    currentProposalId = null;
+    currentProposalData = null;
+    
+    // Hide proposal info and buy button
+    document.getElementById('proposal-info').classList.add('hidden');
+    document.getElementById('buy-btn').classList.add('hidden');
 }
 
 // Show buy confirmation modal
