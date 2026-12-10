@@ -1090,6 +1090,9 @@ async function getProposal() {
     const durationUnit = document.getElementById('duration-unit').value;
     const amount = parseFloat(document.getElementById('stake-amount').value);
     
+    // Log request for debugging
+    console.log('Requesting proposal:', { contractType, symbol: currentSymbol, duration, durationUnit, amount });
+    
     try {
         // First, ensure we have shared WebSocket client connected
         if (!window.derivClient || !window.derivClient.isConnected()) {
@@ -1147,7 +1150,24 @@ async function getProposal() {
                 showNotification('Getting live quote...', 'info');
             } catch (error) {
                 console.error('Failed to send proposal:', error);
-                showNotification('Failed to send proposal: ' + error.message, 'error');
+                
+                // Parse Deriv API error for better user feedback
+                let errorMessage = error.message || 'Unknown error';
+                
+                // Handle specific contract type errors
+                if (errorMessage.includes('InvalidExpiry') || errorMessage.includes('duration')) {
+                    errorMessage = 'Invalid duration for this contract type. Please adjust your settings.';
+                } else if (errorMessage.includes('InvalidContractType')) {
+                    errorMessage = 'This contract type is not available for the selected market.';
+                } else if (errorMessage.includes('InvalidSymbol')) {
+                    errorMessage = 'This market is not available. Please select another.';
+                }
+                
+                showNotification('Failed to send proposal: ' + errorMessage, 'error');
+                
+                // Hide loading state
+                document.getElementById('proposal-info').classList.add('hidden');
+                document.getElementById('payout-value').textContent = '--';
             }
         } else {
             showNotification(data.message || 'Failed to request proposal', 'error');
