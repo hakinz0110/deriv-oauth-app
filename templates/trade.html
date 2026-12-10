@@ -895,7 +895,7 @@ if (performance.navigation.type !== 1) {
 let chart = null;
 let lineSeries = null;
 let ws = null;
-let proposalWS = null;
+// proposalWS removed - now using shared window.derivClient for all authenticated operations
 let botRunning = false;
 let currentSymbol = 'R_100'; // Default symbol
 let selectedDirection = 'AUTO';
@@ -997,44 +997,27 @@ async function initWebSocket() {
     }
 }
 
-// Initialize authenticated WebSocket for trading
+// Initialize authenticated WebSocket for trading (DEPRECATED - now uses shared derivClient)
+// This function is kept for compatibility but redirects to shared client
 async function initProposalWebSocket() {
-    try {
-        const response = await fetch('/websocket/url');
-        const data = await response.json();
-        
-        if (data.websocket_url) {
-            proposalWS = new WebSocket(data.websocket_url);
-            
-            proposalWS.onopen = () => {
-                console.log('Trading WebSocket connected');
-            };
-            
-            proposalWS.onmessage = (event) => {
-                const data = JSON.parse(event.data);
-                
-                if (data.proposal) {
-                    handleProposalUpdate(data);
-                }
-                
-                if (data.error) {
-                    console.error('Proposal error:', data.error);
-                    showNotification('Error: ' + data.error.message, 'error');
-                }
-            };
-            
-            proposalWS.onerror = (error) => {
-                console.error('Trading WebSocket error:', error);
-            };
-            
-            proposalWS.onclose = () => {
-                console.log('Trading WebSocket closed');
-                proposalWS = null;
-            };
-        }
-    } catch (error) {
-        console.error('Failed to initialize trading WebSocket:', error);
-    }
+    console.log('initProposalWebSocket called - using shared derivClient');
+    
+    // Wait for derivClient to be available and connected
+    return new Promise((resolve, reject) => {
+        const checkClient = () => {
+            if (window.derivClient && window.derivClient.isConnected()) {
+                console.log('Shared derivClient ready for proposal operations');
+                resolve();
+            } else if (window.derivClient) {
+                console.log('Waiting for derivClient connection...');
+                setTimeout(checkClient, 500);
+            } else {
+                console.error('derivClient not available');
+                reject(new Error('derivClient not available'));
+            }
+        };
+        checkClient();
+    });
 }
 
 // Subscribe to tick stream
@@ -1133,15 +1116,34 @@ async function getProposal() {
         
         const data = await response.json();
         
-        if (data.status === 'success' && proposalWS) {
-            // Send proposal request via WebSocket
-            proposalWS.send(JSON.stringify(data.proposal_message));
+        if (data.status === 'success') {
+            // Register handler for proposal updates
+            if (!window.derivClient) {
+                showNotification('WebSocket client not available', 'error');
+                return;
+            }
             
-            // Show loading state
-            document.getElementById('proposal-info').classList.remove('hidden');
-            document.getElementById('payout-value').textContent = 'Loading...';
+            // Set up proposal handler
+            const proposalHandler = (message) => {
+                if (message.proposal) {
+                    handleProposalUpdate(message);
+                }
+            };
+            window.derivClient.on('proposal', proposalHandler);
             
-            showNotification('Getting live quote...', 'info');
+            // Send proposal request via shared WebSocket client
+            try {
+                await window.derivClient.subscribeToProposal(data.proposal_message);
+                
+                // Show loading state
+                document.getElementById('proposal-info').classList.remove('hidden');
+                document.getElementById('payout-value').textContent = 'Loading...';
+                
+                showNotification('Getting live quote...', 'info');
+            } catch (error) {
+                console.error('Failed to send proposal:', error);
+                showNotification('Failed to send proposal: ' + error.message, 'error');
+            }
         } else {
             showNotification(data.message || 'Failed to request proposal', 'error');
         }
@@ -1186,10 +1188,8 @@ function handleProposalUpdate(data) {
 
 // Cancel/forget proposal subscription
 function cancelProposal() {
-    if (proposalSubscriptionId && proposalWS && proposalWS.readyState === WebSocket.OPEN) {
-        proposalWS.send(JSON.stringify({
-            forget: proposalSubscriptionId
-        }));
+    if (proposalSubscriptionId && window.derivClient && window.derivClient.isConnected()) {
+        window.derivClient.forgetProposal(proposalSubscriptionId);
         proposalSubscriptionId = null;
         currentProposalId = null;
         currentProposalData = null;
@@ -1259,54 +1259,59 @@ async function executeBuy() {
         
         const data = await response.json();
         
-        if (data.status === 'success' && proposalWS && proposalWS.readyState === WebSocket.OPEN) {
-            // Send buy request via WebSocket
-            proposalWS.send(JSON.stringify(data.buy_message));
+        if (data.status === 'success') {
+            if (!window.derivClient || !window.derivClient.isConnected()) {
+                throw new Error('WebSocket not connected');
+            }
             
-            // Listen for buy response
-            const buyResponseHandler = (event) => {
-                try {
-                    const wsData = JSON.parse(event.data);
+            // Set up buy response handler
+            const buyHandler = (message) => {
+                if (message.buy) {
+                    // Buy successful
+                    const buyData = message.buy;
                     
-                    if (wsData.msg_type === 'buy' && wsData.buy) {
-                        // Buy successful
-                        const buyData = wsData.buy;
-                        
-                        // Save trade to database
-                        saveTradeToDB(buyData, proposal);
-                        
-                        // Refresh portfolio
-                        loadPortfolio();
-                        
-                        // Update balance
-                        updateBalance(buyData.balance_after);
-                        
-                        // Remove listener
-                        proposalWS.removeEventListener('message', buyResponseHandler);
-                        
-                        showNotification(`✅ Contract purchased! ID: ${buyData.contract_id}`, 'success');
-                    } else if (wsData.error) {
-                        proposalWS.removeEventListener('message', buyResponseHandler);
-                        showNotification(`❌ Buy failed: ${wsData.error.message}`, 'error');
-                    }
-                } catch (err) {
-                    console.error('Error handling buy response:', err);
+                    // Save trade to database
+                    saveTradeToDB(buyData, proposal);
+                    
+                    // Refresh portfolio
+                    loadPortfolio();
+                    
+                    // Update balance
+                    updateBalance(buyData.balance_after);
+                    
+                    // Remove listener
+                    window.derivClient.off('buy', buyHandler);
+                    
+                    showNotification(`✅ Contract purchased! ID: ${buyData.contract_id}`, 'success');
+                } else if (message.error) {
+                    window.derivClient.off('buy', buyHandler);
+                    showNotification(`❌ Buy failed: ${message.error.message}`, 'error');
                 }
             };
             
-            proposalWS.addEventListener('message', buyResponseHandler);
+            // Register handler
+            window.derivClient.on('buy', buyHandler);
             
-            // Hide modal
-            hideBuyModal();
-            
-            // Cancel proposal subscription
-            cancelProposal();
-            
-            // Reset button
-            const btn = document.getElementById('get-quote-btn');
-            btn.querySelector('span').innerHTML = '<svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>Get Live Quote';
-            
-            showNotification('✅ Buy order sent successfully!', 'success');
+            // Send buy request via shared WebSocket client
+            // This will NOT be replayed on reconnection (safe by design)
+            try {
+                await window.derivClient.buyContract(data.buy_message);
+                
+                // Hide modal
+                hideBuyModal();
+                
+                // Cancel proposal subscription
+                cancelProposal();
+                
+                // Reset button
+                const btn = document.getElementById('get-quote-btn');
+                btn.querySelector('span').innerHTML = '<svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>Get Live Quote';
+                
+                showNotification('✅ Buy order sent successfully!', 'success');
+            } catch (error) {
+                window.derivClient.off('buy', buyHandler);
+                throw error;
+            }
         } else {
             throw new Error(data.message || 'Failed to prepare buy request');
         }
@@ -1717,7 +1722,7 @@ if (document.readyState === 'loading') {
 window.addEventListener('beforeunload', () => {
     cancelProposal();
     if (ws) ws.close();
-    if (proposalWS) proposalWS.close();
+    // proposalWS is now handled by shared derivClient
     if (tradeBotManager) tradeBotManager.stopPolling();
 });
 </script>

@@ -261,12 +261,13 @@ class DerivWebSocketClient {
 
             this.ws.onerror = (error) => {
                 console.error('WebSocket error:', error);
-                this.state = 'error';
+                // Don't set state here - let onclose handle state transitions
+                // Setting 'error' here would prevent reconnection logic in onclose
             };
 
             this.ws.onclose = (event) => {
                 console.log('WebSocket disconnected:', event.code, event.reason);
-                const wasConnected = this.state === 'connected';
+                const wasConnected = this.state === 'connected' || this.state === 'reconnecting';
                 this.state = 'disconnected';
                 this.ws = null;
                 
@@ -384,7 +385,7 @@ class DerivWebSocketClient {
     subscribeToContract(contractId) {
         if (this.state !== 'connected') {
             console.error('Cannot subscribe: WebSocket not connected');
-            return;
+            return null;
         }
 
         const reqId = this.generateRequestId();
@@ -397,7 +398,49 @@ class DerivWebSocketClient {
 
         console.log('Subscribing to contract:', contractId);
         this.ws.send(JSON.stringify(request));
-        this.subscriptions.set(`contract_${contractId}`, { req_id: reqId, type: 'contract', contract_id: contractId });
+        
+        const subscription = { req_id: reqId, type: 'contract', contract_id: contractId };
+        this.subscriptions.set(`contract_${contractId}`, subscription);
+        
+        return subscription;
+    }
+
+    subscribeToProposal(proposalRequest) {
+        if (this.state !== 'connected') {
+            console.error('Cannot subscribe: WebSocket not connected');
+            return Promise.reject(new Error('WebSocket not connected'));
+        }
+
+        // Add req_id and subscribe flag to proposal request
+        proposalRequest.subscribe = 1;
+        
+        // Use send() which returns a Promise and handles correlation
+        return this.send(proposalRequest);
+    }
+
+    forgetProposal(subscriptionId) {
+        if (this.state !== 'connected') {
+            console.error('Cannot forget: WebSocket not connected');
+            return;
+        }
+
+        const request = {
+            forget: subscriptionId
+        };
+
+        console.log('Forgetting proposal subscription:', subscriptionId);
+        this.ws.send(JSON.stringify(request));
+    }
+
+    buyContract(buyRequest) {
+        if (this.state !== 'connected') {
+            console.error('Cannot buy: WebSocket not connected');
+            return Promise.reject(new Error('WebSocket not connected'));
+        }
+
+        // Use send() which returns a Promise and handles correlation
+        // This will NOT be replayed on reconnection (safe by design)
+        return this.send(buyRequest);
     }
 
     unsubscribe(subscriptionId) {
@@ -472,13 +515,17 @@ class DerivWebSocketClient {
             }
         }
 
-        // Handle subscription updates
-        if (message.subscription) {
-            const subKey = this.findSubscriptionKey(message.subscription.id);
-            if (subKey) {
-                const sub = this.subscriptions.get(subKey);
-                sub.subscription_id = message.subscription.id;
-                console.log('✓ Subscription confirmed:', subKey, message.subscription.id);
+        // Handle subscription confirmation
+        // When a subscription is confirmed, Deriv returns both req_id and subscription.id
+        // We need to store the subscription_id for future forget operations
+        if (message.subscription && message.req_id) {
+            // Find subscription by req_id (from initial request)
+            for (const [key, sub] of this.subscriptions.entries()) {
+                if (sub.req_id === message.req_id) {
+                    sub.subscription_id = message.subscription.id;
+                    console.log('✓ Subscription confirmed:', key, 'req_id:', message.req_id, 'subscription_id:', message.subscription.id);
+                    break;
+                }
             }
         }
 
@@ -502,6 +549,18 @@ class DerivWebSocketClient {
         if (message.proposal_open_contract) {
             console.log('Contract update received');
             this.notifyHandlers('contract_update', message);
+        }
+
+        // Handle proposal updates
+        if (message.proposal) {
+            console.log('Proposal update received');
+            this.notifyHandlers('proposal', message);
+        }
+
+        // Handle buy responses
+        if (message.buy) {
+            console.log('Buy response received');
+            this.notifyHandlers('buy', message);
         }
 
         // Handle sell responses
@@ -715,8 +774,8 @@ class DerivWebSocketClient {
     }
 }
 
-// Global instance
-let derivClient;
+// Global instance - exposed on window for access by other modules
+window.derivClient = null;
 
 // Initialize on page load
 document.addEventListener('DOMContentLoaded', async () => {
@@ -734,14 +793,14 @@ document.addEventListener('DOMContentLoaded', async () => {
         return;
     }
     
-    derivClient = new DerivWebSocketClient();
-    derivClient.initialize(); // Load cache first, then connect
+    window.derivClient = new DerivWebSocketClient();
+    window.derivClient.initialize(); // Load cache first, then connect
 });
 
 // Clean up on page unload (but keep cache)
 window.addEventListener('beforeunload', () => {
-    if (derivClient) {
-        derivClient.disconnect();
+    if (window.derivClient) {
+        window.derivClient.disconnect();
     }
 });
 
