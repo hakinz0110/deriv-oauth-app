@@ -53,11 +53,17 @@ class DerivDataCache {
 class DerivWebSocketClient {
     constructor() {
         this.ws = null;
-        this.connected = false;
+        this.state = 'disconnected'; // disconnected, connecting, connected, reconnecting, error
         this.subscriptions = new Map();
         this.cache = new DerivDataCache();
         this.reconnectAttempts = 0;
-        this.maxReconnectAttempts = 3;
+        this.maxReconnectAttempts = 5;
+        this.reconnectDelay = 1000; // Start with 1 second
+        this.reconnectTimer = null;
+        this.heartbeatTimer = null;
+        this.requestId = 1;
+        this.pendingRequests = new Map();
+        this.messageHandlers = new Map();
     }
 
     async initialize() {
@@ -102,6 +108,19 @@ class DerivWebSocketClient {
     }
 
     async connect() {
+        if (this.state === 'connecting' || this.state === 'connected') {
+            console.log('Already connecting or connected, skipping duplicate connection attempt');
+            return;
+        }
+
+        // Cancel any pending reconnect
+        if (this.reconnectTimer) {
+            clearTimeout(this.reconnectTimer);
+            this.reconnectTimer = null;
+        }
+
+        this.state = 'connecting';
+
         try {
             console.log('Starting WebSocket connection flow...');
             
@@ -125,6 +144,7 @@ class DerivWebSocketClient {
             if (!accountsData.accounts || accountsData.accounts.length === 0) {
                 console.error('No accounts found for user');
                 this.showError('No trading accounts found. Please create an account first.');
+                this.state = 'error';
                 return;
             }
 
@@ -165,6 +185,7 @@ class DerivWebSocketClient {
                 if (!selectedAccount) {
                     console.error('No active account found');
                     this.showError('No active accounts available');
+                    this.state = 'error';
                     return;
                 }
                 
@@ -196,8 +217,8 @@ class DerivWebSocketClient {
             this.cache.update('account', selectedAccount);
             this.updateAccountInfo(selectedAccount, false);
 
-            // 5. Get WebSocket URL with OTP
-            console.log('Step 5: Getting WebSocket URL...');
+            // 5. Get WebSocket URL with OTP (fresh for each connection)
+            console.log('Step 5: Getting fresh WebSocket URL with OTP...');
             const wsRes = await fetch('/websocket/url', {
                 credentials: 'same-origin'
             });
@@ -215,88 +236,300 @@ class DerivWebSocketClient {
 
             if (!wsData.websocket_url) {
                 console.error('No WebSocket URL in response:', wsData);
+                this.state = 'error';
                 return;
             }
 
-            // 6. Connecting to WebSocket...
+            // 6. Connect to WebSocket
             console.log('Step 6: Connecting to WebSocket...');
             this.ws = new WebSocket(wsData.websocket_url);
 
             this.ws.onopen = () => {
                 console.log('✓ WebSocket connected successfully');
-                this.connected = true;
+                this.state = 'connected';
                 this.reconnectAttempts = 0;
+                this.reconnectDelay = 1000; // Reset backoff
                 
-                // Subscribe to balance updates
-                this.subscribeToBalance();
+                // Resubscribe to all previous subscriptions
+                this.resubscribeAll();
             };
 
             this.ws.onmessage = (event) => {
                 const message = JSON.parse(event.data);
-                console.log('WebSocket message received:', message);
-                
                 this.handleMessage(message);
             };
 
             this.ws.onerror = (error) => {
                 console.error('WebSocket error:', error);
-                this.showError('WebSocket connection error');
+                this.state = 'error';
             };
 
             this.ws.onclose = (event) => {
                 console.log('WebSocket disconnected:', event.code, event.reason);
-                this.connected = false;
+                const wasConnected = this.state === 'connected';
+                this.state = 'disconnected';
+                this.ws = null;
                 
-                // Auto-reconnect if not intentional disconnect
-                if (event.code !== 1000 && this.reconnectAttempts < this.maxReconnectAttempts) {
-                    this.reconnectAttempts++;
-                    console.log(`Reconnecting... (attempt ${this.reconnectAttempts}/${this.maxReconnectAttempts})`);
-                    setTimeout(() => this.connect(), 2000);
+                // Clear heartbeat
+                if (this.heartbeatTimer) {
+                    clearInterval(this.heartbeatTimer);
+                    this.heartbeatTimer = null;
+                }
+                
+                // Auto-reconnect if not intentional disconnect and haven't exceeded max attempts
+                if (event.code !== 1000 && wasConnected && this.reconnectAttempts < this.maxReconnectAttempts) {
+                    this.reconnect();
                 }
             };
 
         } catch (error) {
             console.error('Connection error:', error);
+            this.state = 'error';
             this.handleConnectionError('Connection failed: ' + error.message);
         }
     }
 
+    reconnect() {
+        if (this.state === 'connecting' || this.reconnectTimer) {
+            return; // Already reconnecting
+        }
+
+        this.reconnectAttempts++;
+        this.state = 'reconnecting';
+        
+        // Exponential backoff with jitter
+        const jitter = Math.random() * 1000;
+        const delay = Math.min(this.reconnectDelay * Math.pow(2, this.reconnectAttempts - 1), 30000) + jitter;
+        
+        console.log(`Reconnecting in ${Math.round(delay/1000)}s... (attempt ${this.reconnectAttempts}/${this.maxReconnectAttempts})`);
+        
+        this.reconnectTimer = setTimeout(() => {
+            this.reconnectTimer = null;
+            this.connect();
+        }, delay);
+    }
+
+    resubscribeAll() {
+        console.log('Resubscribing to', this.subscriptions.size, 'subscriptions');
+        
+        // Resubscribe to balance
+        if (this.subscriptions.has('balance')) {
+            this.subscribeToBalance();
+        }
+        
+        // Resubscribe to portfolio
+        if (this.subscriptions.has('portfolio')) {
+            this.subscribeToPortfolio();
+        }
+        
+        // Resubscribe to any open contracts
+        for (const [key, sub] of this.subscriptions.entries()) {
+            if (key.startsWith('contract_')) {
+                const contractId = key.replace('contract_', '');
+                this.subscribeToContract(contractId);
+            }
+        }
+    }
+
     subscribeToBalance() {
-        if (!this.connected) {
+        if (this.state !== 'connected') {
             console.error('Cannot subscribe: WebSocket not connected');
             return;
         }
 
+        const reqId = this.generateRequestId();
         const request = {
             balance: 1,
-            subscribe: 1
+            subscribe: 1,
+            req_id: reqId
         };
 
         console.log('Sending balance subscription request:', request);
         this.ws.send(JSON.stringify(request));
+        this.subscriptions.set('balance', { req_id: reqId, type: 'balance' });
+    }
+
+    subscribeToPortfolio() {
+        if (this.state !== 'connected') {
+            console.error('Cannot subscribe: WebSocket not connected');
+            return;
+        }
+
+        const reqId = this.generateRequestId();
+        const request = {
+            portfolio: 1,
+            subscribe: 1,
+            req_id: reqId
+        };
+
+        console.log('Sending portfolio subscription request');
+        this.ws.send(JSON.stringify(request));
+        this.subscriptions.set('portfolio', { req_id: reqId, type: 'portfolio' });
+    }
+
+    subscribeToContract(contractId) {
+        if (this.state !== 'connected') {
+            console.error('Cannot subscribe: WebSocket not connected');
+            return;
+        }
+
+        const reqId = this.generateRequestId();
+        const request = {
+            proposal_open_contract: 1,
+            contract_id: contractId,
+            subscribe: 1,
+            req_id: reqId
+        };
+
+        console.log('Subscribing to contract:', contractId);
+        this.ws.send(JSON.stringify(request));
+        this.subscriptions.set(`contract_${contractId}`, { req_id: reqId, type: 'contract', contract_id: contractId });
+    }
+
+    unsubscribe(subscriptionId) {
+        if (this.state !== 'connected' || !subscriptionId) {
+            return;
+        }
+
+        const request = {
+            forget: subscriptionId
+        };
+
+        console.log('Unsubscribing from:', subscriptionId);
+        this.ws.send(JSON.stringify(request));
+    }
+
+    send(message) {
+        if (this.state !== 'connected') {
+            console.error('Cannot send: WebSocket not connected');
+            return Promise.reject(new Error('WebSocket not connected'));
+        }
+
+        const reqId = this.generateRequestId();
+        message.req_id = reqId;
+
+        return new Promise((resolve, reject) => {
+            this.pendingRequests.set(reqId, { resolve, reject, timestamp: Date.now() });
+            
+            // Timeout after 30 seconds
+            setTimeout(() => {
+                if (this.pendingRequests.has(reqId)) {
+                    this.pendingRequests.delete(reqId);
+                    reject(new Error('Request timeout'));
+                }
+            }, 30000);
+            
+            this.ws.send(JSON.stringify(message));
+        });
+    }
+
+    generateRequestId() {
+        return this.requestId++;
+    }
+
+    on(eventType, handler) {
+        if (!this.messageHandlers.has(eventType)) {
+            this.messageHandlers.set(eventType, []);
+        }
+        this.messageHandlers.get(eventType).push(handler);
+    }
+
+    off(eventType, handler) {
+        if (!this.messageHandlers.has(eventType)) {
+            return;
+        }
+        const handlers = this.messageHandlers.get(eventType);
+        const index = handlers.indexOf(handler);
+        if (index !== -1) {
+            handlers.splice(index, 1);
+        }
     }
 
     handleMessage(message) {
+        // Handle request correlation
+        if (message.req_id && this.pendingRequests.has(message.req_id)) {
+            const pending = this.pendingRequests.get(message.req_id);
+            this.pendingRequests.delete(message.req_id);
+            
+            if (message.error) {
+                pending.reject(new Error(message.error.message));
+            } else {
+                pending.resolve(message);
+            }
+        }
+
+        // Handle subscription updates
+        if (message.subscription) {
+            const subKey = this.findSubscriptionKey(message.subscription.id);
+            if (subKey) {
+                const sub = this.subscriptions.get(subKey);
+                sub.subscription_id = message.subscription.id;
+                console.log('✓ Subscription confirmed:', subKey, message.subscription.id);
+            }
+        }
+
         // Handle balance updates
         if (message.balance !== undefined) {
             console.log('Balance update received:', message.balance);
-            
-            // Cache the balance data
             this.cache.update('balance', message.balance);
-            
-            // Update UI
             this.updateBalance(message.balance, false);
+            
+            // Notify handlers
+            this.notifyHandlers('balance', message);
         }
 
-        // Handle subscription confirmation
-        if (message.subscription) {
-            console.log('✓ Subscription confirmed:', message.subscription.id);
+        // Handle portfolio updates
+        if (message.portfolio) {
+            console.log('Portfolio update received');
+            this.notifyHandlers('portfolio', message);
+        }
+
+        // Handle contract updates
+        if (message.proposal_open_contract) {
+            console.log('Contract update received');
+            this.notifyHandlers('contract_update', message);
+        }
+
+        // Handle sell responses
+        if (message.sell) {
+            console.log('Sell response received');
+            this.notifyHandlers('sell', message);
         }
 
         // Handle errors
         if (message.error) {
             console.error('API error:', message.error);
-            this.showError(message.error.message);
+            this.notifyHandlers('error', message);
+            
+            // Handle specific errors
+            if (message.error.code === 'AuthorizationRequired') {
+                console.error('Authorization required - OTP may have expired');
+                // Trigger reconnection to get fresh OTP
+                if (this.ws) {
+                    this.ws.close(4001, 'Authorization expired');
+                }
+            }
+        }
+    }
+
+    findSubscriptionKey(subscriptionId) {
+        for (const [key, sub] of this.subscriptions.entries()) {
+            if (sub.subscription_id === subscriptionId) {
+                return key;
+            }
+        }
+        return null;
+    }
+
+    notifyHandlers(eventType, message) {
+        if (this.messageHandlers.has(eventType)) {
+            this.messageHandlers.get(eventType).forEach(handler => {
+                try {
+                    handler(message);
+                } catch (error) {
+                    console.error('Handler error:', error);
+                }
+            });
         }
     }
 
@@ -415,13 +648,25 @@ class DerivWebSocketClient {
     disconnect() {
         if (this.ws) {
             console.log('Disconnecting WebSocket...');
+            
+            // Clear timers
+            if (this.reconnectTimer) {
+                clearTimeout(this.reconnectTimer);
+                this.reconnectTimer = null;
+            }
+            if (this.heartbeatTimer) {
+                clearInterval(this.heartbeatTimer);
+                this.heartbeatTimer = null;
+            }
+            
+            // Close WebSocket
             this.ws.close(1000, 'User navigated away'); // 1000 = normal closure
             this.ws = null;
-            this.connected = false;
+            this.state = 'disconnected';
         }
     }
 
-    async reconnect() {
+    async reconnectFresh() {
         console.log('Reconnecting WebSocket for account switch...');
         
         // Disconnect existing connection
@@ -432,9 +677,18 @@ class DerivWebSocketClient {
         
         // Reset reconnect attempts
         this.reconnectAttempts = 0;
+        this.reconnectDelay = 1000;
         
         // Reconnect
         await this.connect();
+    }
+
+    getState() {
+        return this.state;
+    }
+
+    isConnected() {
+        return this.state === 'connected';
     }
 }
 

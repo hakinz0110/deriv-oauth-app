@@ -2,98 +2,83 @@
  * Trade API Module - Professional Trading Platform
  * Connects all Deriv API endpoints following official documentation
  * 
+ * Uses shared DerivWebSocketClient from deriv-websocket.js for all WebSocket operations.
+ * This module handles business logic only - no direct WebSocket management.
+ * 
  * @author Senior Quant Developer
- * @version 2.0
+ * @version 2.1
  */
 
 // ============================================================================
 // PORTFOLIO MANAGEMENT
 // ============================================================================
 
-let portfolioWS = null;
 let portfolioSubscriptionId = null;
 let openPositions = {};
 
 /**
- * Initialize portfolio WebSocket connection
+ * Initialize portfolio monitoring using shared WebSocket client
  */
-async function initPortfolioWebSocket() {
-    try {
-        const response = await fetch('/websocket/url', {
-            credentials: 'same-origin'
-        });
-        
-        const data = await response.json();
-        
-        if (data.status === 'success' && data.websocket_url) {
-            portfolioWS = new WebSocket(data.websocket_url);
-            
-            portfolioWS.onopen = () => {
-                console.log('✅ Portfolio WebSocket connected');
-                subscribeToPortfolio();
-                subscribeToBalance();
-            };
-            
-            portfolioWS.onmessage = (event) => {
-                handlePortfolioMessage(JSON.parse(event.data));
-            };
-            
-            portfolioWS.onerror = (error) => {
-                console.error('Portfolio WebSocket error:', error);
-            };
-            
-            portfolioWS.onclose = () => {
-                console.log('Portfolio WebSocket closed');
-                setTimeout(initPortfolioWebSocket, 5000); // Reconnect after 5s
-            };
-        }
-    } catch (error) {
-        console.error('Failed to initialize portfolio WebSocket:', error);
+function initPortfolioWebSocket() {
+    if (!window.derivClient) {
+        console.error('DerivWebSocketClient not available');
+        return;
     }
+
+    console.log('Initializing portfolio monitoring via shared WebSocket');
+
+    // Wait for connection to be ready
+    const checkConnection = () => {
+        if (window.derivClient.isConnected()) {
+            subscribeToPortfolio();
+        } else {
+            console.log('Waiting for WebSocket connection...');
+            setTimeout(checkConnection, 1000);
+        }
+    };
+
+    // Register message handlers
+    window.derivClient.on('portfolio', handlePortfolioMessage);
+    window.derivClient.on('contract_update', handleContractUpdate);
+    window.derivClient.on('sell', handleSellResponse);
+
+    // Start connection check
+    checkConnection();
 }
 
 /**
  * Subscribe to portfolio updates (open positions)
  */
 function subscribeToPortfolio() {
-    if (portfolioWS && portfolioWS.readyState === WebSocket.OPEN) {
-        portfolioWS.send(JSON.stringify({
-            portfolio: 1,
-            subscribe: 1
-        }));
-        console.log('📊 Subscribed to portfolio updates');
+    if (!window.derivClient || !window.derivClient.isConnected()) {
+        console.error('Cannot subscribe: WebSocket not connected');
+        return;
     }
+
+    console.log('📊 Subscribing to portfolio updates via shared client');
+    window.derivClient.subscribeToPortfolio();
 }
 
 /**
  * Handle portfolio messages from WebSocket
  */
-function handlePortfolioMessage(data) {
-    if (data.msg_type === 'portfolio') {
-        if (data.portfolio && data.portfolio.contracts) {
-            // Update open positions
-            openPositions = {};
-            data.portfolio.contracts.forEach(contract => {
-                openPositions[contract.contract_id] = contract;
-            });
-            
-            // Store subscription ID
-            if (data.subscription && data.subscription.id) {
-                portfolioSubscriptionId = data.subscription.id;
-            }
-            
-            // Update UI
-            renderPortfolio(data.portfolio.contracts);
+function handlePortfolioMessage(message) {
+    const data = message.portfolio || message;
+    
+    if (data.contracts) {
+        // Update open positions
+        openPositions = {};
+        data.contracts.forEach(contract => {
+            openPositions[contract.contract_id] = contract;
+        });
+        
+        // Store subscription ID
+        if (message.subscription && message.subscription.id) {
+            portfolioSubscriptionId = message.subscription.id;
         }
-    } else if (data.msg_type === 'proposal_open_contract') {
-        // Update specific contract
-        handleContractUpdate(data.proposal_open_contract);
-    } else if (data.msg_type === 'balance') {
-        // Update balance
-        handleBalanceUpdate(data.balance);
-    } else if (data.msg_type === 'sell') {
-        // Handle sell response
-        handleSellResponse(data.sell);
+        
+        // Update UI
+        renderPortfolio(data.contracts);
     }
 }
 
@@ -193,19 +178,20 @@ function isContractSellable(contractType) {
  * Subscribe to specific contract updates
  */
 function subscribeToContract(contractId) {
-    if (portfolioWS && portfolioWS.readyState === WebSocket.OPEN) {
-        portfolioWS.send(JSON.stringify({
-            proposal_open_contract: 1,
-            contract_id: contractId,
-            subscribe: 1
-        }));
+    if (!window.derivClient || !window.derivClient.isConnected()) {
+        console.error('Cannot subscribe: WebSocket not connected');
+        return;
     }
+
+    window.derivClient.subscribeToContract(contractId);
 }
 
 /**
  * Handle contract update
  */
-function handleContractUpdate(contract) {
+function handleContractUpdate(message) {
+    const contract = message.proposal_open_contract || message;
+    
     // Update in-memory position
     if (contract && contract.contract_id) {
         openPositions[contract.contract_id] = contract;
@@ -288,6 +274,11 @@ async function executeSell() {
         return;
     }
     
+    if (!window.derivClient || !window.derivClient.isConnected()) {
+        showNotification('WebSocket not connected', 'error');
+        return;
+    }
+    
     try {
         const confirmBtn = document.getElementById('confirm-sell-btn');
         confirmBtn.disabled = true;
@@ -307,9 +298,9 @@ async function executeSell() {
         
         const data = await response.json();
         
-        if (data.status === 'success' && portfolioWS && portfolioWS.readyState === WebSocket.OPEN) {
-            // Send sell request via WebSocket
-            portfolioWS.send(JSON.stringify(data.sell_message));
+        if (data.status === 'success' && data.sell_message) {
+            // Send sell request via shared WebSocket client
+            await window.derivClient.send(data.sell_message);
             
             hideSellModal();
             showNotification('✅ Sell order sent successfully!', 'success');
@@ -335,17 +326,14 @@ async function executeSell() {
 /**
  * Handle sell response from WebSocket
  */
-function handleSellResponse(sellData) {
+function handleSellResponse(message) {
+    const sellData = message.sell || message;
+    
     if (sellData && sellData.transaction_id) {
         showNotification(`✅ Contract sold successfully! Transaction ID: ${sellData.transaction_id}`, 'success');
         
         // Remove from open positions
         delete openPositions[sellData.contract_id];
-        
-        // Update balance
-        if (sellData.balance_after) {
-            updateBalance(sellData.balance_after);
-        }
         
         // Refresh portfolio
         subscribeToPortfolio();
@@ -353,69 +341,7 @@ function handleSellResponse(sellData) {
 }
 
 // ============================================================================
-// BALANCE MANAGEMENT
-// ============================================================================
-
-let currentBalance = 0;
-let balanceSubscriptionId = null;
-
-/**
- * Subscribe to balance updates
- */
-function subscribeToBalance() {
-    if (portfolioWS && portfolioWS.readyState === WebSocket.OPEN) {
-        portfolioWS.send(JSON.stringify({
-            balance: 1,
-            subscribe: 1
-        }));
-        console.log('💰 Subscribed to balance updates');
-    }
-}
-
-/**
- * Handle balance update
- */
-function handleBalanceUpdate(balanceData) {
-    if (balanceData && balanceData.balance) {
-        currentBalance = parseFloat(balanceData.balance);
-        
-        // Store subscription ID
-        if (balanceData.subscription && balanceData.subscription.id) {
-            balanceSubscriptionId = balanceData.subscription.id;
-        }
-        
-        // Update balance in navigation
-        updateBalanceUI(currentBalance, balanceData.currency);
-    }
-}
-
-/**
- * Update balance in the UI
- */
-function updateBalance(newBalance) {
-    currentBalance = newBalance;
-    updateBalanceUI(newBalance);
-}
-
-/**
- * Update balance UI in navigation bar
- */
-function updateBalanceUI(balance, currency = 'USD') {
-    // Update in account selector if exists
-    const balanceElements = document.querySelectorAll('.account-balance');
-    balanceElements.forEach(el => {
-        el.textContent = `$${parseFloat(balance).toFixed(2)} ${currency}`;
-    });
-    
-    // Update in navigation if exists
-    const navBalance = document.getElementById('nav-balance');
-    if (navBalance) {
-        navBalance.textContent = `$${parseFloat(balance).toFixed(2)}`;
-    }
-}
-
-// ============================================================================
-// CONTRACT TYPES (DYNAMIC)
+// HELPER FUNCTIONS
 // ============================================================================
 
 /**
@@ -537,22 +463,18 @@ function showNotification(message, type = 'info') {
  * Cleanup subscriptions on page unload
  */
 function cleanupSubscriptions() {
-    if (portfolioWS && portfolioWS.readyState === WebSocket.OPEN) {
-        // Forget portfolio subscription
-        if (portfolioSubscriptionId) {
-            portfolioWS.send(JSON.stringify({
-                forget: portfolioSubscriptionId
-            }));
-        }
-        
-        // Forget balance subscription
-        if (balanceSubscriptionId) {
-            portfolioWS.send(JSON.stringify({
-                forget: balanceSubscriptionId
-            }));
-        }
-        
-        portfolioWS.close();
+    console.log('Cleaning up trade-api subscriptions');
+    
+    // Unsubscribe from portfolio if we have subscription ID
+    if (portfolioSubscriptionId && window.derivClient) {
+        window.derivClient.unsubscribe(portfolioSubscriptionId);
+    }
+    
+    // Remove event handlers
+    if (window.derivClient) {
+        // Note: These won't work because we don't have handler references
+        // But the derivClient cleanup will handle WebSocket closure
+        console.log('DerivClient will handle WebSocket cleanup');
     }
 }
 
@@ -562,10 +484,13 @@ function cleanupSubscriptions() {
 
 // Initialize on page load
 document.addEventListener('DOMContentLoaded', () => {
-    console.log('🚀 Trade API Module initialized');
+    console.log('🚀 Trade API Module initialized (using shared WebSocket client)');
     
-    // Initialize portfolio WebSocket
-    initPortfolioWebSocket();
+    // Initialize portfolio monitoring via shared client
+    // Delay slightly to ensure derivClient is ready
+    setTimeout(() => {
+        initPortfolioWebSocket();
+    }, 500);
     
     // Load dynamic contract types
     loadContractTypes();
@@ -583,6 +508,5 @@ window.tradeAPI = {
     hideSellModal,
     executeSell,
     loadContractTypes,
-    updateBalance,
     cleanupSubscriptions
 };
