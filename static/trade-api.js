@@ -19,14 +19,14 @@ let openPositions = {};
  */
 async function initPortfolioWebSocket() {
     try {
-        const response = await fetch('/api/websocket-url?type=trading', {
+        const response = await fetch('/websocket/url', {
             credentials: 'same-origin'
         });
         
         const data = await response.json();
         
-        if (data.status === 'success' && data.url) {
-            portfolioWS = new WebSocket(data.url);
+        if (data.status === 'success' && data.websocket_url) {
+            portfolioWS = new WebSocket(data.websocket_url);
             
             portfolioWS.onopen = () => {
                 console.log('✅ Portfolio WebSocket connected');
@@ -423,7 +423,7 @@ function updateBalanceUI(balance, currency = 'USD') {
  */
 async function loadContractTypes() {
     try {
-        const response = await fetch('/api/contract-types', {
+        const response = await fetch('/api/contracts', {
             credentials: 'same-origin'
         });
         
@@ -470,10 +470,10 @@ function populateContractTypeDropdown(contractTypes, categories) {
         optgroup.label = categoryLabel;
         
         categoryTypes.forEach(type => {
-            if (contractTypes[type]) {
+            if (contractTypes.includes(type)) {
                 const option = document.createElement('option');
                 option.value = type;
-                option.textContent = contractTypes[type].label || type;
+                option.textContent = type;
                 optgroup.appendChild(option);
             }
         });
