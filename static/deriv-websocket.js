@@ -270,7 +270,7 @@ class DerivWebSocketClient {
 
             this.ws.onclose = (event) => {
                 console.log('WebSocket disconnected:', event.code, event.reason);
-                const wasConnected = this.state === 'connected' || this.state === 'reconnecting';
+                const wasConnectedOrConnecting = this.state === 'connected' || this.state === 'reconnecting' || this.state === 'connecting';
                 this.state = 'disconnected';
                 this.ws = null;
                 
@@ -291,8 +291,12 @@ class DerivWebSocketClient {
                 }
                 
                 // Auto-reconnect if not intentional disconnect and haven't exceeded max attempts
-                if (event.code !== 1000 && wasConnected && this.reconnectAttempts < this.maxReconnectAttempts) {
+                // Now includes initial connection failures (connecting state)
+                if (event.code !== 1000 && wasConnectedOrConnecting && this.reconnectAttempts < this.maxReconnectAttempts) {
                     this.reconnect();
+                } else if (this.reconnectAttempts >= this.maxReconnectAttempts) {
+                    console.error('Max reconnection attempts reached. Please refresh the page.');
+                    this.state = 'error';
                 }
             };
 

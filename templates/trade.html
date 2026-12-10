@@ -902,6 +902,7 @@ let selectedDirection = 'AUTO';
 let currentProposalId = null;
 let proposalSubscriptionId = null;
 let currentProposalData = null; // Store current proposal for buy
+let currentProposalHandler = null; // Store handler reference for cleanup
 
 // Initialize chart
 function initChart() {
@@ -1002,18 +1003,27 @@ async function initWebSocket() {
 async function initProposalWebSocket() {
     console.log('initProposalWebSocket called - using shared derivClient');
     
-    // Wait for derivClient to be available and connected
+    // Wait for derivClient to be available and connected with timeout
     return new Promise((resolve, reject) => {
+        const startTime = Date.now();
+        const timeout = 30000; // 30 seconds max wait
+        const checkInterval = 500; // Check every 500ms
+        
         const checkClient = () => {
+            const elapsed = Date.now() - startTime;
+            
             if (window.derivClient && window.derivClient.isConnected()) {
                 console.log('Shared derivClient ready for proposal operations');
                 resolve();
+            } else if (elapsed >= timeout) {
+                console.error('Timeout waiting for derivClient to connect');
+                reject(new Error('Timeout waiting for WebSocket connection. Please refresh the page.'));
             } else if (window.derivClient) {
-                console.log('Waiting for derivClient connection...');
-                setTimeout(checkClient, 500);
+                console.log(`Waiting for derivClient connection... (${Math.round(elapsed/1000)}s)`);
+                setTimeout(checkClient, checkInterval);
             } else {
-                console.error('derivClient not available');
-                reject(new Error('derivClient not available'));
+                console.log(`Waiting for derivClient creation... (${Math.round(elapsed/1000)}s)`);
+                setTimeout(checkClient, checkInterval);
             }
         };
         checkClient();
@@ -1131,13 +1141,19 @@ async function getProposal() {
                 cancelProposal();
             }
             
-            // Set up proposal handler
-            const proposalHandler = (message) => {
+            // Remove previous proposal handler if exists
+            if (currentProposalHandler && window.derivClient) {
+                window.derivClient.off('proposal', currentProposalHandler);
+                currentProposalHandler = null;
+            }
+            
+            // Set up new proposal handler and store reference
+            currentProposalHandler = (message) => {
                 if (message.proposal) {
                     handleProposalUpdate(message);
                 }
             };
-            window.derivClient.on('proposal', proposalHandler);
+            window.derivClient.on('proposal', currentProposalHandler);
             
             // Send proposal request via shared WebSocket client
             try {
@@ -1150,6 +1166,12 @@ async function getProposal() {
                 showNotification('Getting live quote...', 'info');
             } catch (error) {
                 console.error('Failed to send proposal:', error);
+                
+                // Clean up handler on error
+                if (currentProposalHandler && window.derivClient) {
+                    window.derivClient.off('proposal', currentProposalHandler);
+                    currentProposalHandler = null;
+                }
                 
                 // Parse Deriv API error for better user feedback
                 let errorMessage = error.message || 'Unknown error';
@@ -1218,6 +1240,12 @@ function cancelProposal() {
         proposalSubscriptionId = null;
         currentProposalId = null;
         currentProposalData = null;
+        
+        // Remove proposal handler
+        if (currentProposalHandler) {
+            window.derivClient.off('proposal', currentProposalHandler);
+            currentProposalHandler = null;
+        }
         
         // Hide proposal info and buy button
         document.getElementById('proposal-info').classList.add('hidden');
