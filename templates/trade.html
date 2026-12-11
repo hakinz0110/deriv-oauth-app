@@ -1001,6 +1001,16 @@ let proposalSubscriptionId = null;
 let currentProposalData = null; // Store current proposal for buy
 let currentProposalHandler = null; // Store handler reference for cleanup
 
+// ========================================
+// Multi-Symbol Market Data Retention
+// ========================================
+// TradingView-style: preserve historical data for each symbol
+const symbolDataStore = {
+    // Structure: { 'R_100': { ticks: [], candles: [], subscriptionId: 'abc123', lastUpdate: timestamp, metadata: {} } }
+};
+
+const activeSubscriptions = new Map(); // Track active WebSocket subscriptions: symbol -> subscription_id
+
 // Initialize chart
 function initChart() {
     const chartContainer = document.getElementById('chart-container');
@@ -1067,8 +1077,23 @@ async function initWebSocket() {
         ws.onmessage = (event) => {
             const data = JSON.parse(event.data);
             
+            // Handle tick updates
             if (data.tick) {
                 handleTickUpdate(data.tick);
+            }
+            
+            // Handle subscription confirmation
+            if (data.msg_type === 'tick' && data.subscription) {
+                const symbol = data.tick?.symbol;
+                if (symbol && data.subscription.id) {
+                    activeSubscriptions.set(symbol, data.subscription.id);
+                    console.log(`Subscription confirmed for ${symbol}: ${data.subscription.id}`);
+                }
+            }
+            
+            // Handle forget (unsubscribe) confirmation
+            if (data.msg_type === 'forget') {
+                console.log('Unsubscribe confirmed:', data);
             }
             
             if (data.error) {
@@ -1130,23 +1155,141 @@ async function initProposalWebSocket() {
 // Subscribe to tick stream
 function subscribeTicks(symbol) {
     if (ws && ws.readyState === WebSocket.OPEN) {
+        // Check if already subscribed
+        if (activeSubscriptions.has(symbol)) {
+            console.log(`Already subscribed to ${symbol}`);
+            return;
+        }
+        
+        const reqId = `tick_${symbol}_${Date.now()}`;
         ws.send(JSON.stringify({
             ticks: symbol,
-            subscribe: 1
+            subscribe: 1,
+            req_id: reqId
         }));
+        console.log(`Subscribing to ${symbol} with req_id: ${reqId}`);
     }
 }
 
-// Handle tick update
+// Unsubscribe from tick stream
+function unsubscribeTicks(symbol) {
+    if (ws && ws.readyState === WebSocket.OPEN) {
+        const subscriptionId = activeSubscriptions.get(symbol);
+        if (subscriptionId) {
+            ws.send(JSON.stringify({
+                forget: subscriptionId
+            }));
+            activeSubscriptions.delete(symbol);
+            console.log(`Unsubscribed from ${symbol} (subscription: ${subscriptionId})`);
+        }
+    }
+}
+
+// Initialize symbol data store for a symbol
+function initSymbolData(symbol) {
+    if (!symbolDataStore[symbol]) {
+        symbolDataStore[symbol] = {
+            ticks: [],
+            candles: [],
+            subscriptionId: null,
+            lastUpdate: null,
+            metadata: {
+                name: symbol,
+                high24h: null,
+                low24h: null
+            }
+        };
+    }
+    return symbolDataStore[symbol];
+}
+
+// Get or fetch historical data for a symbol
+async function ensureSymbolHistory(symbol) {
+    const symbolData = initSymbolData(symbol);
+    
+    // If we already have recent data (within last 5 minutes), use it
+    if (symbolData.lastUpdate && (Date.now() - symbolData.lastUpdate < 300000)) {
+        console.log(`Using cached data for ${symbol}`);
+        return symbolData;
+    }
+    
+    try {
+        console.log(`Fetching historical data for ${symbol}...`);
+        const response = await fetch(`/api/chart/candles/${symbol}?timeframe=1m&count=100`);
+        const data = await response.json();
+        
+        if (data.status === 'success' && data.candles) {
+            // Store candles
+            symbolData.candles = data.candles;
+            
+            // Convert candles to ticks (use close prices)
+            symbolData.ticks = data.candles.map(c => ({
+                time: c.time,
+                value: c.close,
+                epoch: c.time
+            }));
+            
+            symbolData.lastUpdate = Date.now();
+            console.log(`Loaded ${data.candles.length} candles for ${symbol}`);
+        }
+    } catch (error) {
+        console.error(`Failed to fetch history for ${symbol}:`, error);
+    }
+    
+    return symbolData;
+}
+
+// Handle tick update - route to correct symbol store
 function handleTickUpdate(tick) {
+    const tickSymbol = tick.symbol;
     const price = parseFloat(tick.quote);
     const time = tick.epoch;
     
-    // Update price display
+    // Store subscription ID
+    if (tick.id) {
+        activeSubscriptions.set(tickSymbol, tick.id);
+    }
+    
+    // Initialize symbol data if needed
+    const symbolData = initSymbolData(tickSymbol);
+    
+    // Store tick in symbol-specific history
+    const tickData = {
+        time: time,
+        value: price,
+        epoch: time
+    };
+    
+    symbolData.ticks.push(tickData);
+    symbolData.lastUpdate = Date.now();
+    
+    // Keep last 1000 ticks per symbol to manage memory
+    if (symbolData.ticks.length > 1000) {
+        symbolData.ticks = symbolData.ticks.slice(-1000);
+    }
+    
+    // Update 24h high/low tracking
+    if (!symbolData.metadata.high24h || price > symbolData.metadata.high24h) {
+        symbolData.metadata.high24h = price;
+    }
+    if (!symbolData.metadata.low24h || price < symbolData.metadata.low24h) {
+        symbolData.metadata.low24h = price;
+    }
+    
+    // Only update UI if this tick is for the currently displayed symbol
+    if (tickSymbol === currentSymbol) {
+        updatePriceDisplay(tick, price, time);
+        updateChartWithTick(tickData);
+    }
+}
+
+// Update price display (separated for clarity)
+function updatePriceDisplay(tick, price, time) {
     const priceEl = document.getElementById('asset-price');
     const changeEl = document.getElementById('asset-change');
     const changeBadge = document.getElementById('asset-change-badge');
     const lastUpdateEl = document.getElementById('last-update-time');
+    const symbolData = symbolDataStore[currentSymbol];
     
     if (priceEl) {
         const oldPrice = parseFloat(priceEl.textContent.replace(/[^0-9.-]/g, ''));
@@ -1160,7 +1303,7 @@ function handleTickUpdate(tick) {
     }
     
     if (document.getElementById('asset-name')) {
-        document.getElementById('asset-name').textContent = tick.symbol || currentSymbol;
+        document.getElementById('asset-name').textContent = symbolData?.metadata?.name || tick.symbol || currentSymbol;
     }
     
     // Update timestamp
@@ -1168,6 +1311,58 @@ function handleTickUpdate(tick) {
         const date = new Date(time * 1000);
         lastUpdateEl.textContent = date.toLocaleTimeString();
     }
+    
+    // Update 24h high/low display
+    if (symbolData) {
+        const highEl = document.getElementById('price-high');
+        const lowEl = document.getElementById('price-low');
+        if (highEl && symbolData.metadata.high24h) {
+            highEl.textContent = symbolData.metadata.high24h.toFixed(2);
+        }
+        if (lowEl && symbolData.metadata.low24h) {
+            lowEl.textContent = symbolData.metadata.low24h.toFixed(2);
+        }
+    }
+}
+
+// Update chart with new tick
+function updateChartWithTick(tickData) {
+    if (lineSeries) {
+        const symbolData = symbolDataStore[currentSymbol];
+        if (symbolData && symbolData.ticks.length > 0) {
+            // Update chart with all ticks for current symbol
+            lineSeries.setData(symbolData.ticks);
+        }
+    }
+}
+
+// Memory management: limit active subscriptions
+function manageSubscriptions() {
+    const MAX_SUBSCRIPTIONS = 10; // Keep at most 10 symbols subscribed
+    
+    if (activeSubscriptions.size > MAX_SUBSCRIPTIONS) {
+        // Unsubscribe from oldest non-current symbols
+        const symbolsToRemove = [];
+        
+        for (const [symbol, subscriptionId] of activeSubscriptions) {
+            if (symbol !== currentSymbol) {
+                symbolsToRemove.push(symbol);
+            }
+            
+            if (symbolsToRemove.length >= (activeSubscriptions.size - MAX_SUBSCRIPTIONS + 1)) {
+                break;
+            }
+        }
+        
+        symbolsToRemove.forEach(symbol => {
+            console.log(`Unsubscribing from ${symbol} (memory management)`);
+            unsubscribeTicks(symbol);
+        });
+    }
+}
+
+// Periodically clean up old subscriptions
+setInterval(manageSubscriptions, 60000); // Check every minute
     
     // Update change badge if data available
     if (tick.change && changeEl && changeBadge) {
@@ -1862,12 +2057,22 @@ if (document.readyState === 'loading') {
         initWebSocket();
         initProposalWebSocket();
         initBotWidget();
+        
+        // Load historical data for default symbol
+        ensureSymbolHistory(currentSymbol).then(() => {
+            console.log(`Initial data loaded for ${currentSymbol}`);
+        });
     });
 } else {
     initChart();
     initWebSocket();
     initProposalWebSocket();
     initBotWidget();
+    
+    // Load historical data for default symbol
+    ensureSymbolHistory(currentSymbol).then(() => {
+        console.log(`Initial data loaded for ${currentSymbol}`);
+    });
 }
 
 // ========================================
@@ -2042,12 +2247,16 @@ function renderMarkets(searchQuery = '') {
 }
 
 // Select a market
-function selectMarket(symbol, name) {
+async function selectMarket(symbol, name) {
     console.log('Selected market:', symbol, name);
     
     // Update global state
     const oldSymbol = currentSymbol;
     currentSymbol = symbol;
+    
+    // Store symbol name in metadata
+    const symbolData = initSymbolData(symbol);
+    symbolData.metadata.name = name;
     
     // Update UI display
     document.getElementById('asset-name').textContent = name;
@@ -2060,28 +2269,62 @@ function selectMarket(symbol, name) {
     // Close modal
     closeMarketSelector();
     
-    // Notify market data layer - resubscribe to new symbol
+    // Handle symbol switch
     if (oldSymbol !== symbol) {
         console.log(`Switching from ${oldSymbol} to ${symbol}`);
         
-        // Unsubscribe from old symbol and subscribe to new one
+        // Cancel any active proposal since symbol changed
+        cancelProposal();
+        
+        // Fetch or restore historical data for new symbol
+        await ensureSymbolHistory(symbol);
+        
+        // Restore chart data for selected symbol
+        const newSymbolData = symbolDataStore[symbol];
+        if (newSymbolData && newSymbolData.ticks.length > 0) {
+            console.log(`Restoring ${newSymbolData.ticks.length} ticks for ${symbol}`);
+            if (lineSeries) {
+                lineSeries.setData(newSymbolData.ticks);
+            }
+            
+            // Update price display with latest tick
+            const latestTick = newSymbolData.ticks[newSymbolData.ticks.length - 1];
+            if (latestTick) {
+                document.getElementById('asset-price').textContent = latestTick.value.toFixed(2);
+                
+                const date = new Date(latestTick.epoch * 1000);
+                document.getElementById('last-update-time').textContent = date.toLocaleTimeString();
+            }
+            
+            // Update high/low
+            if (newSymbolData.metadata.high24h) {
+                document.getElementById('price-high').textContent = newSymbolData.metadata.high24h.toFixed(2);
+            }
+            if (newSymbolData.metadata.low24h) {
+                document.getElementById('price-low').textContent = newSymbolData.metadata.low24h.toFixed(2);
+            }
+        } else {
+            // No data yet, reset display
+            if (lineSeries) {
+                lineSeries.setData([]);
+            }
+            document.getElementById('asset-price').textContent = '--';
+            document.getElementById('asset-change').textContent = '--';
+            document.getElementById('price-high').textContent = '--';
+            document.getElementById('price-low').textContent = '--';
+        }
+        
+        // Subscribe to live updates for new symbol
         if (ws && ws.readyState === WebSocket.OPEN) {
-            // Simple approach: just subscribe to new symbol
-            // The WebSocket will handle multiple subscriptions
             subscribeTicks(symbol);
         }
         
-        // Clear chart data for the new symbol
-        if (lineSeries) {
-            lineSeries.setData([]);
-        }
+        // Note: We keep old symbol subscription active to continue collecting data
+        // This enables instant restoration when user switches back
+        // Memory management: older symbols will be unsubscribed after a threshold
         
-        // Reset price display
-        document.getElementById('asset-price').textContent = '--';
-        document.getElementById('asset-change').textContent = '--';
-        
-        // Cancel any active proposal since symbol changed
-        cancelProposal();
+        console.log(`Active subscriptions: ${activeSubscriptions.size}`);
+        console.log(`Symbols in store: ${Object.keys(symbolDataStore).length}`);
     }
 }
 
