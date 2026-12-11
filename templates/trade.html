@@ -1216,12 +1216,19 @@ function subscribeTicks(symbol) {
         
         const reqId = `tick_${symbol}_${Date.now()}`;
         pendingSubscriptions.add(symbol); // Mark as pending
-        ws.send(JSON.stringify({
-            ticks: symbol,
-            subscribe: 1,
-            req_id: reqId
-        }));
-        console.log(`Subscribing to ${symbol} with req_id: ${reqId}`);
+        
+        try {
+            ws.send(JSON.stringify({
+                ticks: symbol,
+                subscribe: 1,
+                req_id: reqId
+            }));
+            console.log(`Subscribing to ${symbol} with req_id: ${reqId}`);
+        } catch (error) {
+            // ws.send() failed - clean up pending state immediately
+            pendingSubscriptions.delete(symbol);
+            console.error(`Failed to send subscription for ${symbol}:`, error);
+        }
     }
 }
 
