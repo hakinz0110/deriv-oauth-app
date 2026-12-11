@@ -1010,6 +1010,7 @@ const symbolDataStore = {
 };
 
 const activeSubscriptions = new Map(); // Track active WebSocket subscriptions: symbol -> subscription_id
+const pendingSubscriptions = new Set(); // Track pending subscription requests to prevent duplicates
 
 // Initialize chart
 function initChart() {
@@ -1087,6 +1088,7 @@ async function initWebSocket() {
                 const symbol = data.tick?.symbol;
                 if (symbol && data.subscription.id) {
                     activeSubscriptions.set(symbol, data.subscription.id);
+                    pendingSubscriptions.delete(symbol); // Remove from pending
                     console.log(`Subscription confirmed for ${symbol}: ${data.subscription.id}`);
                 }
             }
@@ -1155,13 +1157,18 @@ async function initProposalWebSocket() {
 // Subscribe to tick stream
 function subscribeTicks(symbol) {
     if (ws && ws.readyState === WebSocket.OPEN) {
-        // Check if already subscribed
+        // Check if already subscribed or subscription pending
         if (activeSubscriptions.has(symbol)) {
             console.log(`Already subscribed to ${symbol}`);
             return;
         }
+        if (pendingSubscriptions.has(symbol)) {
+            console.log(`Subscription pending for ${symbol}`);
+            return;
+        }
         
         const reqId = `tick_${symbol}_${Date.now()}`;
+        pendingSubscriptions.add(symbol); // Mark as pending
         ws.send(JSON.stringify({
             ticks: symbol,
             subscribe: 1,
@@ -1180,6 +1187,7 @@ function unsubscribeTicks(symbol) {
                 forget: subscriptionId
             }));
             activeSubscriptions.delete(symbol);
+            pendingSubscriptions.delete(symbol);
             console.log(`Unsubscribed from ${symbol} (subscription: ${subscriptionId})`);
         }
     }
@@ -1223,14 +1231,21 @@ async function ensureSymbolHistory(symbol) {
             symbolData.candles = data.candles;
             
             // Convert candles to ticks (use close prices)
-            symbolData.ticks = data.candles.map(c => ({
-                time: c.time,
-                value: c.close,
-                epoch: c.time
-            }));
+            // Ensure unique timestamps for LightweightCharts
+            const tickMap = new Map();
+            data.candles.forEach(c => {
+                tickMap.set(c.time, {
+                    time: c.time,
+                    value: c.close,
+                    epoch: c.time
+                });
+            });
+            
+            // Sort by time and store
+            symbolData.ticks = Array.from(tickMap.values()).sort((a, b) => a.time - b.time);
             
             symbolData.lastUpdate = Date.now();
-            console.log(`Loaded ${data.candles.length} candles for ${symbol}`);
+            console.log(`Loaded ${symbolData.ticks.length} unique ticks for ${symbol}`);
         }
     } catch (error) {
         console.error(`Failed to fetch history for ${symbol}:`, error);
@@ -1245,10 +1260,7 @@ function handleTickUpdate(tick) {
     const price = parseFloat(tick.quote);
     const time = tick.epoch;
     
-    // Store subscription ID
-    if (tick.id) {
-        activeSubscriptions.set(tickSymbol, tick.id);
-    }
+    // Do NOT store subscription ID from tick.id - wait for subscription confirmation in ws.onmessage
     
     // Initialize symbol data if needed
     const symbolData = initSymbolData(tickSymbol);
@@ -1260,12 +1272,19 @@ function handleTickUpdate(tick) {
         epoch: time
     };
     
-    symbolData.ticks.push(tickData);
-    symbolData.lastUpdate = Date.now();
-    
-    // Keep last 1000 ticks per symbol to manage memory
-    if (symbolData.ticks.length > 1000) {
-        symbolData.ticks = symbolData.ticks.slice(-1000);
+    // Check for duplicate timestamps before adding
+    const lastTick = symbolData.ticks[symbolData.ticks.length - 1];
+    if (!lastTick || lastTick.time !== time) {
+        symbolData.ticks.push(tickData);
+        symbolData.lastUpdate = Date.now();
+        
+        // Keep last 1000 ticks per symbol to manage memory
+        if (symbolData.ticks.length > 1000) {
+            symbolData.ticks = symbolData.ticks.slice(-1000);
+        }
+    } else {
+        // Update existing tick at same timestamp
+        symbolData.ticks[symbolData.ticks.length - 1] = tickData;
     }
     
     // Update 24h high/low tracking
@@ -1341,19 +1360,18 @@ function manageSubscriptions() {
     const MAX_SUBSCRIPTIONS = 10; // Keep at most 10 symbols subscribed
     
     if (activeSubscriptions.size > MAX_SUBSCRIPTIONS) {
-        // Unsubscribe from oldest non-current symbols
+        // Calculate how many to remove
+        const countToRemove = activeSubscriptions.size - MAX_SUBSCRIPTIONS;
         const symbolsToRemove = [];
         
+        // Collect non-current symbols to unsubscribe (oldest first)
         for (const [symbol, subscriptionId] of activeSubscriptions) {
-            if (symbol !== currentSymbol) {
+            if (symbol !== currentSymbol && symbolsToRemove.length < countToRemove) {
                 symbolsToRemove.push(symbol);
-            }
-            
-            if (symbolsToRemove.length >= (activeSubscriptions.size - MAX_SUBSCRIPTIONS + 1)) {
-                break;
             }
         }
         
+        // Unsubscribe collected symbols
         symbolsToRemove.forEach(symbol => {
             console.log(`Unsubscribing from ${symbol} (memory management)`);
             unsubscribeTicks(symbol);
@@ -1363,27 +1381,6 @@ function manageSubscriptions() {
 
 // Periodically clean up old subscriptions
 setInterval(manageSubscriptions, 60000); // Check every minute
-    
-    // Update change badge if data available
-    if (tick.change && changeEl && changeBadge) {
-        const change = parseFloat(tick.change);
-        changeEl.textContent = (change >= 0 ? '+' : '') + change.toFixed(2) + '%';
-        
-        if (change >= 0) {
-            changeBadge.classList.remove('negative');
-        } else {
-            changeBadge.classList.add('negative');
-        }
-    }
-    
-    // Update chart
-    if (lineSeries) {
-        lineSeries.update({
-            time: time,
-            value: price
-        });
-    }
-}
 
 // Get proposal/quote
 async function getProposal() {
