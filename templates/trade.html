@@ -1098,19 +1098,39 @@ async function initWebSocket() {
                 console.log('Unsubscribe confirmed:', data);
             }
             
+            // Handle subscription errors
             if (data.error) {
                 console.error('WebSocket error:', data.error);
+                // Clear pending subscription on error
+                if (data.error.code === 'InputValidationFailed' || data.error.code === 'MarketIsClosed') {
+                    // Try to identify which symbol failed from error message
+                    const errorMsg = data.error.message || '';
+                    // Clear all pending if we can't identify specific symbol
+                    if (data.req_id && data.req_id.startsWith('tick_')) {
+                        const parts = data.req_id.split('_');
+                        if (parts.length >= 2) {
+                            const failedSymbol = parts.slice(1, -1).join('_'); // Rejoin in case symbol has underscores
+                            pendingSubscriptions.delete(failedSymbol);
+                            console.log(`Cleared pending subscription for ${failedSymbol} due to error`);
+                        }
+                    }
+                }
             }
         };
         
         ws.onerror = (error) => {
             console.error('WebSocket error:', error);
             updateWSStatus('disconnected', 'Error');
+            // Clear all pending subscriptions on connection error
+            pendingSubscriptions.clear();
         };
         
         ws.onclose = () => {
             console.log('WebSocket disconnected');
             updateWSStatus('disconnected', 'Disconnected');
+            
+            // Clear all pending subscriptions on disconnect
+            pendingSubscriptions.clear();
             
             // Attempt reconnect after 5 seconds
             setTimeout(initWebSocket, 5000);
@@ -1230,9 +1250,11 @@ async function ensureSymbolHistory(symbol) {
             // Store candles
             symbolData.candles = data.candles;
             
-            // Convert candles to ticks (use close prices)
-            // Ensure unique timestamps for LightweightCharts
+            // Merge historical candles with any existing live ticks
+            // Build a map of all ticks (historical + live) with timestamp as key
             const tickMap = new Map();
+            
+            // Add historical candles (use close prices)
             data.candles.forEach(c => {
                 tickMap.set(c.time, {
                     time: c.time,
@@ -1241,11 +1263,23 @@ async function ensureSymbolHistory(symbol) {
                 });
             });
             
+            // Merge in any existing live ticks (they take precedence over historical at same timestamp)
+            if (symbolData.ticks && symbolData.ticks.length > 0) {
+                symbolData.ticks.forEach(tick => {
+                    tickMap.set(tick.time, tick);
+                });
+            }
+            
             // Sort by time and store
             symbolData.ticks = Array.from(tickMap.values()).sort((a, b) => a.time - b.time);
             
+            // Apply 1000-tick retention limit
+            if (symbolData.ticks.length > 1000) {
+                symbolData.ticks = symbolData.ticks.slice(-1000);
+            }
+            
             symbolData.lastUpdate = Date.now();
-            console.log(`Loaded ${symbolData.ticks.length} unique ticks for ${symbol}`);
+            console.log(`Loaded ${symbolData.ticks.length} unique ticks for ${symbol} (merged historical + live)`);
         }
     } catch (error) {
         console.error(`Failed to fetch history for ${symbol}:`, error);
@@ -1265,27 +1299,43 @@ function handleTickUpdate(tick) {
     // Initialize symbol data if needed
     const symbolData = initSymbolData(tickSymbol);
     
-    // Store tick in symbol-specific history
+    // Store tick in symbol-specific history with proper ordering
     const tickData = {
         time: time,
         value: price,
         epoch: time
     };
     
-    // Check for duplicate timestamps before adding
-    const lastTick = symbolData.ticks[symbolData.ticks.length - 1];
-    if (!lastTick || lastTick.time !== time) {
-        symbolData.ticks.push(tickData);
-        symbolData.lastUpdate = Date.now();
+    // Insert tick in correct position to maintain sort order
+    // This handles both duplicate timestamps and out-of-order arrivals
+    const existingIndex = symbolData.ticks.findIndex(t => t.time === time);
+    
+    if (existingIndex !== -1) {
+        // Update existing tick at this timestamp
+        symbolData.ticks[existingIndex] = tickData;
+    } else {
+        // Find insertion point to maintain sort order
+        let insertIndex = symbolData.ticks.length;
+        for (let i = symbolData.ticks.length - 1; i >= 0; i--) {
+            if (symbolData.ticks[i].time < time) {
+                insertIndex = i + 1;
+                break;
+            }
+            if (i === 0 && symbolData.ticks[i].time > time) {
+                insertIndex = 0;
+            }
+        }
+        
+        // Insert at correct position
+        symbolData.ticks.splice(insertIndex, 0, tickData);
         
         // Keep last 1000 ticks per symbol to manage memory
         if (symbolData.ticks.length > 1000) {
             symbolData.ticks = symbolData.ticks.slice(-1000);
         }
-    } else {
-        // Update existing tick at same timestamp
-        symbolData.ticks[symbolData.ticks.length - 1] = tickData;
     }
+    
+    symbolData.lastUpdate = Date.now();
     
     // Update 24h high/low tracking
     if (!symbolData.metadata.high24h || price > symbolData.metadata.high24h) {
@@ -2247,7 +2297,7 @@ function renderMarkets(searchQuery = '') {
 async function selectMarket(symbol, name) {
     console.log('Selected market:', symbol, name);
     
-    // Update global state
+    // Update global state immediately
     const oldSymbol = currentSymbol;
     currentSymbol = symbol;
     
@@ -2255,7 +2305,7 @@ async function selectMarket(symbol, name) {
     const symbolData = initSymbolData(symbol);
     symbolData.metadata.name = name;
     
-    // Update UI display
+    // Update UI display immediately
     document.getElementById('asset-name').textContent = name;
     document.querySelector('#asset-selector-btn p').textContent = symbol;
     
@@ -2275,6 +2325,13 @@ async function selectMarket(symbol, name) {
         
         // Fetch or restore historical data for new symbol
         await ensureSymbolHistory(symbol);
+        
+        // RACE CONDITION CHECK: Verify this symbol is still selected after async operation
+        if (symbol !== currentSymbol) {
+            console.log(`Symbol changed during history fetch (${symbol} -> ${currentSymbol}), skipping UI update for ${symbol}`);
+            // Data was still stored in symbolDataStore[symbol], just don't update UI
+            return;
+        }
         
         // Restore chart data for selected symbol
         const newSymbolData = symbolDataStore[symbol];
