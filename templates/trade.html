@@ -1071,8 +1071,29 @@ async function initWebSocket() {
             console.log('Market data WebSocket connected');
             updateWSStatus('connected', 'Connected');
             
-            // Subscribe to ticks for default symbol
+            // On reconnect, invalidate all stale subscription IDs from previous connection
+            // and resubscribe to current symbol plus background symbols
+            if (activeSubscriptions.size > 0) {
+                console.log(`Clearing ${activeSubscriptions.size} stale subscription IDs from previous connection`);
+                activeSubscriptions.clear();
+            }
+            
+            // Resubscribe to current symbol (always)
             subscribeTicks(currentSymbol);
+            
+            // Resubscribe to symbols that have stored data (background collection)
+            // Subject to 10-subscription limit
+            const symbolsToResubscribe = Object.keys(symbolDataStore)
+                .filter(sym => sym !== currentSymbol && symbolDataStore[sym].ticks.length > 0)
+                .slice(0, 9); // Max 9 background + 1 current = 10 total
+            
+            symbolsToResubscribe.forEach(sym => {
+                subscribeTicks(sym);
+            });
+            
+            if (symbolsToResubscribe.length > 0) {
+                console.log(`Resubscribed to ${symbolsToResubscribe.length} background symbols`);
+            }
         };
         
         ws.onmessage = (event) => {
@@ -1101,18 +1122,13 @@ async function initWebSocket() {
             // Handle subscription errors
             if (data.error) {
                 console.error('WebSocket error:', data.error);
-                // Clear pending subscription on error
-                if (data.error.code === 'InputValidationFailed' || data.error.code === 'MarketIsClosed') {
-                    // Try to identify which symbol failed from error message
-                    const errorMsg = data.error.message || '';
-                    // Clear all pending if we can't identify specific symbol
-                    if (data.req_id && data.req_id.startsWith('tick_')) {
-                        const parts = data.req_id.split('_');
-                        if (parts.length >= 2) {
-                            const failedSymbol = parts.slice(1, -1).join('_'); // Rejoin in case symbol has underscores
-                            pendingSubscriptions.delete(failedSymbol);
-                            console.log(`Cleared pending subscription for ${failedSymbol} due to error`);
-                        }
+                // Clear pending subscription on ANY error with a tick subscription req_id
+                if (data.req_id && data.req_id.startsWith('tick_')) {
+                    const parts = data.req_id.split('_');
+                    if (parts.length >= 2) {
+                        const failedSymbol = parts.slice(1, -1).join('_'); // Rejoin in case symbol has underscores
+                        pendingSubscriptions.delete(failedSymbol);
+                        console.log(`Cleared pending subscription for ${failedSymbol} due to error: ${data.error.code || 'unknown'}`);
                     }
                 }
             }
@@ -1121,6 +1137,11 @@ async function initWebSocket() {
         ws.onerror = (error) => {
             console.error('WebSocket error:', error);
             updateWSStatus('disconnected', 'Error');
+            // Clear stale subscription IDs on connection error
+            if (activeSubscriptions.size > 0) {
+                console.log(`Invalidating ${activeSubscriptions.size} stale subscription IDs due to connection error`);
+                activeSubscriptions.clear();
+            }
             // Clear all pending subscriptions on connection error
             pendingSubscriptions.clear();
         };
@@ -1128,6 +1149,12 @@ async function initWebSocket() {
         ws.onclose = () => {
             console.log('WebSocket disconnected');
             updateWSStatus('disconnected', 'Disconnected');
+            
+            // Invalidate all stale subscription IDs from closed connection
+            if (activeSubscriptions.size > 0) {
+                console.log(`Invalidating ${activeSubscriptions.size} stale subscription IDs from closed connection`);
+                activeSubscriptions.clear();
+            }
             
             // Clear all pending subscriptions on disconnect
             pendingSubscriptions.clear();
