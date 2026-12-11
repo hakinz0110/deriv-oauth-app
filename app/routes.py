@@ -782,43 +782,114 @@ def get_chart_indicators(symbol):
 @auth_bp.route('/api/chart/symbols')
 def get_available_symbols():
     """
-    Get list of available trading symbols.
+    Get list of available trading symbols from Deriv API.
     Public endpoint - no authentication required.
     
     Returns:
         JSON with available symbols organized by category
     """
-    # Common synthetic indices
-    symbols = {
-        'volatility_indices': [
-            {'symbol': 'R_10', 'name': 'Volatility 10 Index', 'description': '1 second ticks'},
-            {'symbol': 'R_25', 'name': 'Volatility 25 Index', 'description': '1 second ticks'},
-            {'symbol': 'R_50', 'name': 'Volatility 50 Index', 'description': '1 second ticks'},
-            {'symbol': 'R_75', 'name': 'Volatility 75 Index', 'description': '1 second ticks'},
-            {'symbol': 'R_100', 'name': 'Volatility 100 Index', 'description': '2 second ticks'},
-            {'symbol': '1HZ10V', 'name': 'Volatility 10 (1s) Index', 'description': '1 second ticks'},
-            {'symbol': '1HZ25V', 'name': 'Volatility 25 (1s) Index', 'description': '1 second ticks'},
-            {'symbol': '1HZ50V', 'name': 'Volatility 50 (1s) Index', 'description': '1 second ticks'},
-            {'symbol': '1HZ75V', 'name': 'Volatility 75 (1s) Index', 'description': '1 second ticks'},
-            {'symbol': '1HZ100V', 'name': 'Volatility 100 (1s) Index', 'description': '1 second ticks'}
-        ],
-        'crash_boom': [
-            {'symbol': 'BOOM300N', 'name': 'Boom 300 Index', 'description': 'Spikes up frequently'},
-            {'symbol': 'BOOM500', 'name': 'Boom 500 Index', 'description': 'Spikes up frequently'},
-            {'symbol': 'BOOM1000', 'name': 'Boom 1000 Index', 'description': 'Spikes up frequently'},
-            {'symbol': 'CRASH300N', 'name': 'Crash 300 Index', 'description': 'Drops frequently'},
-            {'symbol': 'CRASH500', 'name': 'Crash 500 Index', 'description': 'Drops frequently'},
-            {'symbol': 'CRASH1000', 'name': 'Crash 1000 Index', 'description': 'Drops frequently'}
-        ],
-        'step_indices': [
-            {'symbol': 'STPIDX', 'name': 'Step Index', 'description': 'Equal probability of steps'}
-        ]
-    }
+    import websocket
+    import json
+    import threading
+    from queue import Queue, Empty
     
-    return jsonify({
-        'status': 'success',
-        'symbols': symbols
-    })
+    result_queue = Queue()
+    error_queue = Queue()
+    
+    def on_message(ws, message):
+        try:
+            data = json.loads(message)
+            if 'active_symbols' in data:
+                result_queue.put(data['active_symbols'])
+                ws.close()
+            elif 'error' in data:
+                error_queue.put(data['error'])
+                ws.close()
+        except Exception as e:
+            error_queue.put({'message': str(e)})
+            ws.close()
+    
+    def on_error(ws, error):
+        error_queue.put({'message': str(error)})
+    
+    def on_open(ws):
+        # Request active symbols using new API field names
+        ws.send(json.dumps({
+            'active_symbols': 'brief',
+            'req_id': 1
+        }))
+    
+    try:
+        # Use public WebSocket endpoint
+        ws = websocket.WebSocketApp(
+            'wss://api.derivws.com/trading/v1/options/ws/public',
+            on_message=on_message,
+            on_error=on_error,
+            on_open=on_open
+        )
+        
+        # Run WebSocket in thread with timeout
+        wst = threading.Thread(target=ws.run_forever)
+        wst.daemon = True
+        wst.start()
+        
+        # Wait for result with 10 second timeout
+        try:
+            symbols_data = result_queue.get(timeout=10)
+        except Empty:
+            # Check for errors
+            try:
+                error = error_queue.get_nowait()
+                return jsonify({
+                    'status': 'error',
+                    'message': f"Deriv API error: {error.get('message', 'Unknown error')}"
+                }), 500
+            except Empty:
+                return jsonify({
+                    'status': 'error',
+                    'message': 'Timeout fetching market data from Deriv API'
+                }), 504
+        
+        # Organize symbols by market category
+        organized = {}
+        for symbol in symbols_data:
+            if not symbol.get('is_trading_suspended', False):
+                market = symbol.get('market', 'other')
+                submarket = symbol.get('submarket', 'other')
+                
+                # Use new API field names: underlying_symbol and underlying_symbol_name
+                symbol_code = symbol.get('underlying_symbol', symbol.get('symbol', ''))
+                symbol_name = symbol.get('underlying_symbol_name', symbol.get('display_name', symbol_code))
+                
+                category_key = f"{market}_{submarket}".lower().replace(' ', '_')
+                
+                if category_key not in organized:
+                    organized[category_key] = {
+                        'market': market,
+                        'submarket': submarket,
+                        'symbols': []
+                    }
+                
+                organized[category_key]['symbols'].append({
+                    'symbol': symbol_code,
+                    'name': symbol_name,
+                    'market': market,
+                    'submarket': submarket,
+                    'exchange_is_open': symbol.get('exchange_is_open', 1)
+                })
+        
+        return jsonify({
+            'status': 'success',
+            'categories': organized,
+            'total_symbols': len(symbols_data)
+        })
+        
+    except Exception as e:
+        current_app.logger.error(f'Failed to fetch active symbols: {str(e)}')
+        return jsonify({
+            'status': 'error',
+            'message': f'Failed to fetch market data: {str(e)}'
+        }), 500
 
 
 
